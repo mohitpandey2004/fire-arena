@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
-import { Flame, ShieldAlert, Wallet, Bell, LogIn, User } from 'lucide-react';
+import { Flame, ShieldAlert, Wallet, LogIn, User } from 'lucide-react';
 
 export function Header() {
   const [user, setUser] = useState<any>(null);
@@ -45,14 +45,14 @@ export function Header() {
   const isAdmin = profile?.role === 'admin' || profile?.role === 'moderator';
 
   return (
-    <header className="sticky top-0 z-40 bg-[#0B0E14]/95 backdrop-blur-md border-b border-white/5 px-4 lg:px-8 py-3 flex items-center justify-between max-w-7xl mx-auto w-full">
+    <header className="sticky top-0 z-40 bg-[#0B0E14]/95 backdrop-blur-md border-b border-white/5 px-3 lg:px-8 py-3 flex items-center justify-between max-w-7xl mx-auto w-full">
       <Link href="/" className="flex items-center gap-2">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FF4D00] to-[#FFB800] flex items-center justify-center shadow-lg shadow-[#FF4D00]/25">
+        <div className="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-gradient-to-br from-[#FF4D00] to-[#FFB800] flex items-center justify-center shadow-lg shadow-[#FF4D00]/25">
           <Flame className="w-5 h-5 text-black fill-black" />
         </div>
         <div>
-          <span className="font-black italic tracking-wider text-lg text-white">FIRE</span>
-          <span className="font-black italic tracking-wider text-lg text-[#FF4D00] ml-1">ARENA</span>
+          <span className="font-black italic tracking-wider text-base lg:text-lg text-white">FIRE</span>
+          <span className="font-black italic tracking-wider text-base lg:text-lg text-[#FF4D00] ml-1">ARENA</span>
         </div>
       </Link>
 
@@ -63,28 +63,35 @@ export function Header() {
         <Link href="/my-matches" className="text-sm font-bold text-slate-300 hover:text-[#FF4D00] transition-colors">My Matches</Link>
         <Link href="/challenges?tab=guilds" className="text-sm font-bold text-slate-300 hover:text-[#FF4D00] transition-colors">Guild Wars</Link>
         <Link href="/challenges?tab=vip" className="text-sm font-bold text-[#FFB800] hover:text-[#FF4D00] transition-colors">👑 VIP Pass</Link>
-        {isAdmin && (
-          <Link href="/admin" className="px-3 py-1 bg-red-500/20 border border-red-500/40 text-red-400 rounded-lg text-xs font-bold flex items-center gap-1.5">
-            <ShieldAlert size={14} /> Admin Center
-          </Link>
-        )}
       </nav>
 
-      {/* Right Controls */}
-      <div className="flex items-center gap-3">
+      {/* Right Controls (Mobile & Desktop) */}
+      <div className="flex items-center gap-2 sm:gap-3">
         {user ? (
           <>
-            <Link href="/wallet" className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151A23] border border-[#FFB800]/40 hover:border-[#FFB800] transition-colors shadow-inner">
-              <Wallet size={15} className="text-[#FFB800]" />
+            {/* Direct Admin Button (Visible on Mobile & Desktop for Admin) */}
+            {isAdmin && (
+              <Link 
+                href="/admin" 
+                className="px-2.5 py-1.5 bg-red-500/20 hover:bg-red-500/30 border border-red-500/50 text-red-400 rounded-full text-xs font-black flex items-center gap-1 shadow-sm transition-all"
+              >
+                <ShieldAlert size={14} className="text-red-400" />
+                <span>Admin</span>
+              </Link>
+            )}
+
+            <Link href="/wallet" className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#151A23] border border-[#FFB800]/40 hover:border-[#FFB800] transition-colors shadow-inner">
+              <Wallet size={14} className="text-[#FFB800]" />
               <span className="text-xs font-black text-[#FFB800]">₹{totalBalance.toFixed(0)}</span>
               <span className="text-[10px] font-black text-white bg-[#FF4D00] rounded-full w-4 h-4 flex items-center justify-center ml-0.5">+</span>
             </Link>
-            <Link href="/profile" className="w-9 h-9 rounded-full bg-[#151A23] border border-white/5 flex items-center justify-center text-slate-300 hover:text-white">
-              <User size={16} />
+
+            <Link href="/profile" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#151A23] border border-white/5 flex items-center justify-center text-slate-300 hover:text-white">
+              <User size={15} />
             </Link>
           </>
         ) : (
-          <Link href="/auth" className="px-4 py-1.5 rounded-xl bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
+          <Link href="/auth" className="px-3 sm:px-4 py-1.5 rounded-xl bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
             <LogIn size={14} /> Login
           </Link>
         )}
