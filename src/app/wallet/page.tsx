@@ -1,0 +1,447 @@
+"use client";
+import React, { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabaseClient';
+import { useRouter } from 'next/navigation';
+import {
+  Wallet, ArrowDownCircle, ArrowUpCircle, ShieldCheck, Copy,
+  CheckCircle2, AlertCircle, QrCode, ExternalLink
+} from 'lucide-react';
+
+export default function WalletPage() {
+  const router = useRouter();
+  const [wallet, setWallet] = useState<any>(null);
+  const [transactions, setTransactions] = useState<any[]>([]);
+  const [profile, setProfile] = useState<any>(null);
+  const [activeTab, setActiveTab] = useState<'balances' | 'add' | 'withdraw'>('balances');
+  const [amount, setAmount] = useState('100');
+  const [utrNumber, setUtrNumber] = useState('');
+  const [screenshotUrl, setScreenshotUrl] = useState('');
+  const [withdrawAmount, setWithdrawAmount] = useState('200');
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const ADMIN_UPI = 'firearena.esports@icici';
+
+  const loadWalletData = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      router.push('/auth');
+      return;
+    }
+
+    const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+    if (prof) setProfile(prof);
+
+    const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
+    if (wall) setWallet(wall);
+
+    const { data: txs } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('user_id', session.user.id)
+      .order('created_at', { ascending: false })
+      .limit(15);
+    if (txs) setTransactions(txs);
+
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadWalletData();
+  }, []);
+
+  const handleCopyUPI = () => {
+    navigator.clipboard.writeText(ADMIN_UPI);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  // --- 1. Deposit Submission (Anti-Fraud Unique UTR) ---
+  const handleDepositSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (utrNumber.trim().length !== 12) {
+      alert('Please enter a valid 12-digit UPI UTR number.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const { error } = await supabase.from('deposits').insert({
+        user_id: session?.user.id,
+        amount: Number(amount),
+        utr_number: utrNumber.trim(),
+        screenshot_url: screenshotUrl || null,
+        status: 'pending',
+      });
+
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error('This 12-digit UTR has already been submitted! Duplicate UTRs are strictly blocked by the anti-fraud system.');
+        }
+        throw error;
+      }
+
+      alert('Deposit submitted successfully! Admin will verify and credit your Deposit Cash within 5 minutes.');
+      setUtrNumber('');
+      setActiveTab('balances');
+      loadWalletData();
+    } catch (err: any) {
+      alert(err.message || 'Deposit submission failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // --- 2. Secure Withdrawal Flow (Immediate deduction from winning_balance) ---
+  const handleWithdrawSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const withdrawNum = Number(withdrawAmount);
+    if (withdrawNum < 50) {
+      alert('Minimum withdrawal amount is ₹50.');
+      return;
+    }
+    const currentWinning = Number(wallet?.winning_balance) || 0;
+    if (withdrawNum > currentWinning) {
+      alert(`Insufficient Winning Cash balance! Available: ₹${currentWinning.toFixed(2)}.`);
+      return;
+    }
+    if (!profile?.upi_id || profile.upi_id === 'Not Set') {
+      alert('Please set your UPI ID in your Profile before requesting a withdrawal.');
+      router.push('/profile');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Not authenticated');
+
+      // Security Fix: Deduct the requested amount from winning_balance immediately
+      const newWinning = currentWinning - withdrawNum;
+      const { error: wallError } = await supabase
+        .from('wallets')
+        .update({ winning_balance: newWinning })
+        .eq('user_id', session.user.id);
+
+      if (wallError) throw wallError;
+
+      // Insert pending withdrawal record
+      const { error: withError } = await supabase.from('withdrawals').insert({
+        user_id: session.user.id,
+        amount: withdrawNum,
+        upi_id: profile.upi_id,
+        is_vip_priority: profile.is_vip || false,
+        status: 'pending',
+      });
+
+      if (withError) {
+        // Rollback wallet if withdrawal insertion fails
+        await supabase.from('wallets').update({ winning_balance: currentWinning }).eq('user_id', session.user.id);
+        throw withError;
+      }
+
+      // Record transaction
+      await supabase.from('transactions').insert({
+        user_id: session.user.id,
+        type: 'withdrawal',
+        wallet_type: 'winning',
+        amount: withdrawNum,
+        status: 'pending',
+        description: `Withdrawal to ${profile.upi_id}`,
+      });
+
+      alert(`✅ Withdrawal request of ₹${withdrawNum} submitted! ₹${withdrawNum} deducted from your Winning Cash. Admin will transfer funds to ${profile.upi_id}.`);
+      setActiveTab('balances');
+      loadWalletData();
+    } catch (err: any) {
+      alert(err.message || 'Withdrawal request failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) return <div className="text-center py-12 text-slate-400">Loading Wallet...</div>;
+
+  const totalBalance = (Number(wallet?.deposit_balance) || 0) + (Number(wallet?.winning_balance) || 0) + (Number(wallet?.bonus_balance) || 0);
+
+  // Dynamic UPI Payment URL and QR Code
+  const upiPayUrl = `upi://pay?pa=${encodeURIComponent(ADMIN_UPI)}&pn=FIRE%20ARENA&am=${amount}&cu=INR&tn=FireArena%20Deposit`;
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiPayUrl)}&bgcolor=FFFFFF&color=000000&margin=8`;
+
+  return (
+    <div className="space-y-6 max-w-xl mx-auto">
+      {/* 3-Balance Overview Card */}
+      <div className="bg-gradient-to-br from-[#151A23] to-[#0B0E14] border border-white/10 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
+        <div className="flex justify-between items-start mb-6">
+          <div>
+            <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">Total Available Balance</span>
+            <span className="text-3xl font-black text-white mt-1 block">₹{totalBalance.toFixed(2)}</span>
+          </div>
+          <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+            <Wallet className="text-[#FFB800]" size={28} />
+          </div>
+        </div>
+
+        {/* 3 Balances Grid */}
+        <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10">
+          <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-white/5">
+            <span className="text-[10px] text-slate-400 uppercase font-bold block">Deposit Cash</span>
+            <span className="text-base font-black text-white mt-0.5 block">₹{Number(wallet?.deposit_balance || 0).toFixed(2)}</span>
+            <span className="text-[9px] text-slate-500 block mt-1">Match Joins Only</span>
+          </div>
+          <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-[#00E676]/30">
+            <span className="text-[10px] text-[#00E676] uppercase font-bold block">Winning Cash</span>
+            <span className="text-base font-black text-[#00E676] mt-0.5 block">₹{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
+            <span className="text-[9px] text-green-400/80 block mt-1">100% Withdrawable</span>
+          </div>
+          <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-[#FFB800]/30">
+            <span className="text-[10px] text-[#FFB800] uppercase font-bold block">Bonus Cash</span>
+            <span className="text-base font-black text-[#FFB800] mt-0.5 block">₹{Number(wallet?.bonus_balance || 0).toFixed(2)}</span>
+            <span className="text-[9px] text-amber-400/80 block mt-1">Max 10% per match</span>
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="grid grid-cols-2 gap-3 mt-6">
+          <button
+            onClick={() => setActiveTab('add')}
+            className={`py-3 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
+              activeTab === 'add'
+                ? 'bg-[#FF4D00] text-black shadow-lg shadow-[#FF4D00]/25'
+                : 'bg-white/5 text-white hover:bg-white/10'
+            }`}
+          >
+            <ArrowDownCircle size={16} /> Add Money (UPI)
+          </button>
+          <button
+            onClick={() => setActiveTab('withdraw')}
+            className={`py-3 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
+              activeTab === 'withdraw'
+                ? 'bg-[#00E676] text-black shadow-lg shadow-[#00E676]/25'
+                : 'bg-white/5 text-white hover:bg-white/10'
+            }`}
+          >
+            <ArrowUpCircle size={16} /> Withdraw Winnings
+          </button>
+        </div>
+      </div>
+
+      {/* --- ADD MONEY (Dynamic UPI QR Code + Anti-Fraud UTR) --- */}
+      {activeTab === 'add' && (
+        <form onSubmit={handleDepositSubmit} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+              <QrCode size={18} className="text-[#FFB800]" /> Step 1: Scan & Pay with Any UPI App
+            </h3>
+            <button
+              type="button"
+              onClick={() => setActiveTab('balances')}
+              className="text-xs text-slate-400 hover:text-white"
+            >
+              Back to Wallet
+            </button>
+          </div>
+
+          {/* Quick Amount Chips */}
+          <div className="space-y-2">
+            <span className="text-xs text-slate-300 font-bold block">Select Deposit Amount</span>
+            <div className="grid grid-cols-4 gap-2">
+              {['50', '100', '200', '500'].map((amt) => (
+                <button
+                  type="button"
+                  key={amt}
+                  onClick={() => setAmount(amt)}
+                  className={`py-2 rounded-xl text-xs font-black transition-all ${
+                    amount === amt ? 'bg-[#FF4D00] text-black shadow-lg shadow-[#FF4D00]/30' : 'bg-[#0B0E14] text-slate-300 border border-white/5 hover:border-white/20'
+                  }`}
+                >
+                  ₹{amt}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Dynamic UPI QR Code Card */}
+          <div className="bg-[#0B0E14] p-5 rounded-2xl border border-white/10 text-center space-y-3">
+            <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">
+              Scan with GPay, PhonePe, Paytm or BHIM
+            </span>
+            <div className="inline-block p-3 bg-white rounded-2xl shadow-xl">
+              <img
+                src={qrCodeUrl}
+                alt="Dynamic UPI QR Code"
+                className="w-44 h-44 rounded-lg object-contain mx-auto"
+              />
+            </div>
+            <div className="text-sm font-black text-white">Amount: <span className="text-[#00E676]">₹{amount}</span></div>
+
+            {/* Mobile 1-Tap UPI Pay Link */}
+            <a
+              href={upiPayUrl}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#FFB800] hover:bg-[#FFA500] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg"
+            >
+              <ExternalLink size={14} /> Open UPI App to Pay ₹{amount}
+            </a>
+
+            {/* Copyable UPI ID */}
+            <div className="pt-2 flex items-center justify-center gap-2 text-xs">
+              <span className="text-slate-400">UPI ID:</span>
+              <span className="font-mono font-bold text-white">{ADMIN_UPI}</span>
+              <button
+                type="button"
+                onClick={handleCopyUPI}
+                className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold text-[#FFB800] flex items-center gap-1"
+              >
+                {copied ? <CheckCircle2 size={12} className="text-[#00E676]" /> : <Copy size={12} />}
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </div>
+
+          {/* Step 2: Submit 12-Digit UTR */}
+          <div className="space-y-3 pt-2">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider">Step 2: Submit 12-Digit UTR / Transaction ID</h3>
+            <p className="text-xs text-slate-400">
+              After successful UPI payment, copy the 12-digit UTR / Ref No from your payment receipt and paste below.
+            </p>
+            <div>
+              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">12-Digit UPI UTR Number</label>
+              <input
+                type="text"
+                required
+                maxLength={12}
+                placeholder="e.g. 408271829102"
+                value={utrNumber}
+                onChange={(e) => setUtrNumber(e.target.value.replace(/\D/g, ''))}
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-4 py-3 text-sm text-white font-mono tracking-widest focus:border-[#FF4D00] outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Payment Screenshot URL (Optional)</label>
+              <input
+                type="text"
+                placeholder="https://..."
+                value={screenshotUrl}
+                onChange={(e) => setScreenshotUrl(e.target.value)}
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-4 py-2 text-xs text-white outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-2 text-[11px] text-red-400">
+            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+            <span>Anti-Fraud Notice: Duplicate UTR submissions are permanently logged and blocked. Submitting fake UTRs leads to immediate account ban.</span>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting || utrNumber.length !== 12}
+            className="w-full py-3.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50"
+          >
+            {submitting ? 'Verifying...' : 'Submit Deposit for Verification'}
+          </button>
+        </form>
+      )}
+
+      {/* --- WITHDRAW WINNINGS FLOW --- */}
+      {activeTab === 'withdraw' && (
+        <form onSubmit={handleWithdrawSubmit} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+              <ArrowUpCircle size={18} className="text-[#00E676]" /> Withdraw Winning Cash
+            </h3>
+            <button
+              type="button"
+              onClick={() => setActiveTab('balances')}
+              className="text-xs text-slate-400 hover:text-white"
+            >
+              Back to Wallet
+            </button>
+          </div>
+
+          <div className="bg-[#0B0E14] p-4 rounded-2xl border border-[#00E676]/20">
+            <span className="text-[10px] text-slate-400 uppercase font-bold block">Withdrawable Winning Cash</span>
+            <span className="text-2xl font-black text-[#00E676] mt-1 block">₹{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
+            <span className="text-[10px] text-slate-500 mt-1 block">Transferred directly to your saved UPI ID</span>
+          </div>
+
+          <div>
+            <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Withdrawal Amount (Min ₹50)</label>
+            <input
+              type="number"
+              min="50"
+              max={Number(wallet?.winning_balance || 0)}
+              required
+              value={withdrawAmount}
+              onChange={(e) => setWithdrawAmount(e.target.value)}
+              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-4 py-3 text-sm text-white font-mono focus:border-[#00E676] outline-none"
+            />
+          </div>
+
+          <div className="bg-[#0B0E14] p-4 rounded-2xl border border-white/5 space-y-1">
+            <span className="text-[10px] text-slate-400 uppercase font-bold block">Destination UPI ID</span>
+            <div className="font-mono text-sm font-bold text-white">{profile?.upi_id || 'No UPI ID saved in profile'}</div>
+            {(!profile?.upi_id || profile.upi_id === 'Not Set') && (
+              <button
+                type="button"
+                onClick={() => router.push('/profile')}
+                className="text-xs text-[#FF4D00] underline font-bold mt-1"
+              >
+                Go to Profile to set your UPI ID
+              </button>
+            )}
+          </div>
+
+          {profile?.is_vip && (
+            <div className="p-3 bg-[#FFB800]/10 border border-[#FFB800]/30 rounded-xl text-xs text-[#FFB800] font-bold flex items-center gap-2">
+              <span>⚡ VIP Priority Withdrawal Enabled: Your payout is prioritized at the top of the queue.</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting || Number(withdrawAmount) < 50 || Number(withdrawAmount) > Number(wallet?.winning_balance || 0)}
+            className="w-full py-3.5 bg-[#00E676] hover:bg-[#00c868] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#00E676]/25 disabled:opacity-50"
+          >
+            {submitting ? 'Processing...' : `Request Payout of ₹${withdrawAmount}`}
+          </button>
+        </form>
+      )}
+
+      {/* --- RECENT TRANSACTIONS LEDGER --- */}
+      <div className="bg-[#151A23] border border-white/5 rounded-3xl p-6 space-y-4">
+        <h3 className="text-xs font-black text-white uppercase tracking-wider">Transaction Ledger</h3>
+        <div className="space-y-2">
+          {transactions.length === 0 ? (
+            <div className="text-center py-6 text-slate-500 text-xs">No transactions recorded yet.</div>
+          ) : (
+            transactions.map((tx) => (
+              <div key={tx.id} className="p-3 bg-[#0B0E14] rounded-2xl border border-white/5 flex items-center justify-between text-xs">
+                <div>
+                  <div className="font-bold text-white capitalize">{tx.description || tx.type.replace('_', ' ')}</div>
+                  <div className="text-[10px] text-slate-500">{new Date(tx.created_at).toLocaleString()}</div>
+                </div>
+                <div className="text-right">
+                  <div className={`font-black ${
+                    tx.type === 'deposit' || tx.type === 'match_winning' || tx.type === 'refund' || tx.type === 'pvp_winning'
+                      ? 'text-[#00E676]'
+                      : 'text-red-400'
+                  }`}>
+                    {tx.type === 'deposit' || tx.type === 'match_winning' || tx.type === 'refund' || tx.type === 'pvp_winning' ? '+' : '-'}₹{tx.amount}
+                  </div>
+                  <span className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded ${
+                    tx.status === 'completed' || tx.status === 'approved' ? 'bg-green-500/20 text-green-400' :
+                    tx.status === 'pending' ? 'bg-amber-500/20 text-amber-400' : 'bg-red-500/20 text-red-400'
+                  }`}>
+                    {tx.status}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

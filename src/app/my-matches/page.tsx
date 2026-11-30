@@ -1,0 +1,220 @@
+"use client";
+import React, { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabaseClient';
+import { Trophy, Copy, Check, ShieldAlert, Clock, AlertTriangle, X } from 'lucide-react';
+
+export default function MyMatchesPage() {
+  const [registrations, setRegistrations] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showDispute, setShowDispute] = useState(false);
+  const [selectedMatch, setSelectedMatch] = useState<any>(null);
+  const [accusedIgn, setAccusedIgn] = useState('');
+  const [cheatType, setCheatType] = useState('Aim-Lock / Auto-Aim');
+  const [proofUrl, setProofUrl] = useState('');
+  const [description, setDescription] = useState('');
+  const [submittingDispute, setSubmittingDispute] = useState(false);
+
+  useEffect(() => {
+    async function loadMatches() {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        const { data } = await supabase
+          .from('tournament_registrations')
+          .select('*, tournaments(*)')
+          .eq('user_id', session.user.id)
+          .order('created_at', { ascending: false });
+        if (data) setRegistrations(data);
+      }
+      setLoading(false);
+    }
+    loadMatches();
+  }, []);
+
+  const copyCreds = (text: string, id: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const submitDispute = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingDispute(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const { error } = await supabase.from('hacker_disputes').insert({
+        match_id: selectedMatch?.id,
+        reporter_id: session?.user.id,
+        accused_ign: accusedIgn,
+        cheat_type: cheatType,
+        proof_screenshot_url: proofUrl,
+        description: description,
+      });
+      if (error) throw error;
+      alert('Dispute submitted successfully! Admin will review screenshot proof.');
+      setShowDispute(false);
+    } catch (err: any) {
+      alert(err.message || 'Failed to submit report');
+    } finally {
+      setSubmittingDispute(false);
+    }
+  };
+
+  if (loading) return <div className="text-center py-12 text-slate-400">Loading your registered tournaments...</div>;
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-black italic text-white uppercase tracking-wider flex items-center gap-2">
+          <Trophy className="text-[#FFB800]" /> My Registered Matches
+        </h1>
+      </div>
+
+      {registrations.length === 0 ? (
+        <div className="bg-[#151A23] p-10 rounded-3xl border border-white/5 text-center text-slate-400">
+          <p>You have not joined any tournaments yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {registrations.map((reg) => {
+            const t = reg.tournaments;
+            const hasRoomCreds = t?.room_id && t?.room_password;
+            return (
+              <div key={reg.id} className="bg-[#151A23] border border-white/10 rounded-3xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                  <div>
+                    <span className="text-[10px] font-black uppercase text-[#FF4D00] px-2 py-0.5 rounded bg-[#FF4D00]/10 border border-[#FF4D00]/20">
+                      {t?.map_name} • {t?.game_mode}
+                    </span>
+                    <h3 className="text-lg font-bold text-white mt-1">{t?.title}</h3>
+                  </div>
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                    t?.status === 'live' ? 'bg-red-500/20 text-red-400 border border-red-500/40 animate-pulse' : 'bg-blue-500/20 text-blue-400'
+                  }`}>
+                    {t?.status === 'live' ? '🔴 LIVE NOW' : 'UPCOMING'}
+                  </span>
+                </div>
+
+                {/* Room ID & Password Reveal Box */}
+                {hasRoomCreds ? (
+                  <div className="bg-gradient-to-r from-[#1E2538] to-[#151A23] p-4 rounded-2xl border border-[#00E676]/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div>
+                      <span className="text-[10px] text-[#00E676] font-black uppercase tracking-wider block">
+                        ✔ Custom Room Credentials Unlocked
+                      </span>
+                      <div className="flex items-center gap-4 mt-1 font-mono text-sm">
+                        <span>Room ID: <strong className="text-white text-base">{t.room_id}</strong></span>
+                        <span>Password: <strong className="text-[#FFB800] text-base">{t.room_password}</strong></span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => copyCreds(t.room_id, `id_${t.id}`)}
+                        className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white flex items-center gap-1"
+                      >
+                        {copiedId === `id_${t.id}` ? <Check size={13} className="text-[#00E676]" /> : <Copy size={13} />} Copy ID
+                      </button>
+                      <button
+                        onClick={() => copyCreds(t.room_password, `pass_${t.id}`)}
+                        className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white flex items-center gap-1"
+                      >
+                        {copiedId === `pass_${t.id}` ? <Check size={13} className="text-[#00E676]" /> : <Copy size={13} />} Copy Pass
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-[#0B0E14] p-3 rounded-xl border border-white/5 text-xs text-slate-400 flex items-center gap-2">
+                    <Clock size={14} className="text-[#FFB800]" /> Room ID and Password will be unlocked 15 minutes before the match starts.
+                  </div>
+                )}
+
+                {/* Footer Controls */}
+                <div className="flex items-center justify-between pt-2 border-t border-white/5">
+                  <span className="text-xs text-slate-400">Your Slot: <strong className="text-white">#{reg.slot_number}</strong></span>
+                  <button
+                    onClick={() => { setSelectedMatch(t); setShowDispute(true); }}
+                    className="text-xs text-red-400 hover:text-red-300 font-bold flex items-center gap-1"
+                  >
+                    <ShieldAlert size={14} /> Report Hacker / Match Dispute
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Hacker Dispute Modal */}
+      {showDispute && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={submitDispute} className="bg-[#151A23] border border-red-500/30 rounded-3xl p-6 max-w-md w-full space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-base font-bold text-red-400 uppercase flex items-center gap-2">
+                <AlertTriangle size={18} /> Match Dispute & Hacker Report
+              </h3>
+              <button type="button" onClick={() => setShowDispute(false)} className="text-slate-400 hover:text-white"><X size={18} /></button>
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-300 font-bold block mb-1">Accused Player IGN</label>
+              <input
+                type="text"
+                required
+                value={accusedIgn}
+                onChange={(e) => setAccusedIgn(e.target.value)}
+                placeholder="e.g. Hacker_Boy_99"
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-300 font-bold block mb-1">Violation Type</label>
+              <select
+                value={cheatType}
+                onChange={(e) => setCheatType(e.target.value)}
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+              >
+                <option>Aim-Lock / Auto-Aim</option>
+                <option>Wallhack / ESP</option>
+                <option>Fly Hack / Speed Hack</option>
+                <option>Emulator in Mobile Match</option>
+                <option>Teaming Up in Solo</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-300 font-bold block mb-1">Screenshot / Video Proof URL</label>
+              <input
+                type="url"
+                required
+                value={proofUrl}
+                onChange={(e) => setProofUrl(e.target.value)}
+                placeholder="https://postimages.org/your-screenshot.jpg"
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-300 font-bold block mb-1">Description & Timestamp</label>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe how the hack occurred and match minute..."
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submittingDispute}
+              className="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all"
+            >
+              {submittingDispute ? 'Submitting...' : 'SUBMIT EVIDENCE FOR ADMIN REVIEW'}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
