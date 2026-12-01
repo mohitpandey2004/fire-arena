@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
-import { Trophy, Clock, Users, ShieldAlert, Youtube, CheckCircle2, UserPlus, X } from 'lucide-react';
+import { Trophy, Clock, Users, ShieldAlert, Youtube, CheckCircle2, UserPlus, X, AlertCircle } from 'lucide-react';
 
 export default function TournamentDetailPage() {
   const params = useParams();
@@ -14,16 +14,41 @@ export default function TournamentDetailPage() {
   const [activeTab, setActiveTab] = useState<'rules' | 'prizes' | 'players' | 'stream'>('rules');
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
-  const [showSquadModal, setShowSquadModal] = useState(false);
+  const [showJoinModal, setShowJoinModal] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [teamName, setTeamName] = useState('');
-  const [teammates, setTeammates] = useState([
-    { ign: '', ff_uid: '' },
-    { ign: '', ff_uid: '' },
-    { ign: '', ff_uid: '' },
+  const [userProfile, setUserProfile] = useState<{ in_game_name?: string; free_fire_uid?: string } | null>(null);
+
+  // 4 Player slots (Player 1 is Leader/User, Players 2-4 for Squad, Player 2 for Duo)
+  const [players, setPlayers] = useState([
+    { ign: '', ff_uid: '', label: 'Player 1 (Leader / You)' },
+    { ign: '', ff_uid: '', label: 'Player 2 (Teammate)' },
+    { ign: '', ff_uid: '', label: 'Player 3 (Teammate)' },
+    { ign: '', ff_uid: '', label: 'Player 4 (Teammate)' },
   ]);
 
   useEffect(() => {
-    async function loadTournament() {
+    async function loadData() {
+      // 1. Logged-in user profile fetch karein taaki Player 1 me auto-fill ho jaye
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('in_game_name, free_fire_uid')
+          .eq('id', session.user.id)
+          .single();
+        if (prof) {
+          setUserProfile(prof);
+          setPlayers((prev) => [
+            { ...prev[0], ign: prof.in_game_name || '', ff_uid: prof.free_fire_uid || '' },
+            prev[1],
+            prev[2],
+            prev[3],
+          ]);
+        }
+      }
+
+      // 2. Load Tournament details
       const { data: t } = await supabase
         .from('tournaments')
         .select('*')
@@ -31,6 +56,7 @@ export default function TournamentDetailPage() {
         .single();
       if (t) setTournament(t);
 
+      // 3. Load Registered Participants
       const { data: regs } = await supabase
         .from('tournament_registrations')
         .select('*, profiles(in_game_name, free_fire_uid)')
@@ -40,33 +66,79 @@ export default function TournamentDetailPage() {
 
       setLoading(false);
     }
-    loadTournament();
+    loadData();
   }, [tournamentId]);
 
-  const handleJoin = async () => {
+  // Game mode ke hisab se player count (Squad = 4, Duo = 2, Solo = 1)
+  const getRequiredCount = () => {
+    const mode = (tournament?.game_mode || 'Solo').toLowerCase();
+    if (mode === 'squad') return 4;
+    if (mode === 'duo') return 2;
+    return 1;
+  };
+
+  const handleOpenJoin = async () => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
       router.push('/auth');
       return;
     }
 
-    if (tournament?.game_mode === 'Squad' || tournament?.game_mode === 'Duo') {
-      setShowSquadModal(true);
+    setModalError('');
+    setShowJoinModal(true);
+  };
+
+  const handlePlayerChange = (index: number, field: 'ign' | 'ff_uid', value: string) => {
+    setPlayers((prev) => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], [field]: value };
+      return copy;
+    });
+  };
+
+  const executeJoin = async () => {
+    setModalError('');
+    const requiredCount = getRequiredCount();
+
+    // Duo ya Squad me Team Name required hai
+    if (requiredCount > 1 && !teamName.trim()) {
+      setModalError('Kripya Team Name enter karein (e.g. Team Venom).');
       return;
     }
 
-    executeJoin([]);
-  };
+    // Har required player ka Game Name aur Free Fire UID check karein
+    for (let i = 0; i < requiredCount; i++) {
+      const p = players[i];
+      if (!p.ign.trim()) {
+        setModalError(`Player ${i + 1} ka In-Game Name (IGN) enter karein.`);
+        return;
+      }
+      if (!p.ff_uid.trim()) {
+        setModalError(`Player ${i + 1} ka Free Fire UID enter karein.`);
+        return;
+      }
+    }
 
-  const executeJoin = async (teammatePayload: any[]) => {
+    const activePlayers = players.slice(0, requiredCount).map((p, idx) => ({
+      slot: idx + 1,
+      ign: p.ign.trim(),
+      ff_uid: p.ff_uid.trim(),
+      role: idx === 0 ? 'Leader' : 'Member',
+    }));
+
     setJoining(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        router.push('/auth');
+        return;
+      }
+
       const { data, error } = await supabase.rpc('join_tournament_atomic', {
         p_tournament_id: tournamentId,
-        p_user_id: session?.user.id,
-        p_team_name: teamName || null,
-        p_teammate_details: teammatePayload,
+        p_user_id: session.user.id,
+        p_team_name: requiredCount > 1 ? teamName.trim() : null,
+        p_teammate_details: activePlayers,
       });
 
       if (error) throw error;
@@ -74,11 +146,11 @@ export default function TournamentDetailPage() {
         throw new Error(data.error);
       }
 
-      alert('Successfully registered for tournament!');
-      setShowSquadModal(false);
+      alert(`Badhaai ho! Aapka registration safal raha (+${requiredCount} Slots Booked).`);
+      setShowJoinModal(false);
       router.push('/my-matches');
     } catch (err: any) {
-      alert(err.message || 'Failed to join tournament');
+      setModalError(err.message || 'Registration failed');
     } finally {
       setJoining(false);
     }
@@ -87,6 +159,11 @@ export default function TournamentDetailPage() {
   if (loading) return <div className="text-center py-12 text-slate-400">Loading Tournament Details...</div>;
   if (!tournament) return <div className="text-center py-12 text-red-400">Tournament not found.</div>;
 
+  const requiredCount = getRequiredCount();
+  const slotsLeft = tournament.max_slots - (tournament.joined_slots || 0);
+  const isFull = (tournament.joined_slots || 0) >= tournament.max_slots;
+  const notEnoughSlots = slotsLeft < requiredCount;
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header Banner */}
@@ -94,7 +171,7 @@ export default function TournamentDetailPage() {
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider text-[#FF4D00] px-2 py-0.5 rounded bg-[#FF4D00]/10 border border-[#FF4D00]/20">
-              {tournament.map_name} • {tournament.game_mode}
+              {tournament.map_name} • {tournament.game_mode} ({requiredCount} {requiredCount > 1 ? 'Players/Team' : 'Player'})
             </span>
             <h1 className="text-2xl font-black text-white mt-2">{tournament.title}</h1>
             <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
@@ -120,18 +197,22 @@ export default function TournamentDetailPage() {
           </div>
           <div>
             <span className="text-[10px] text-slate-400 block uppercase">Slots</span>
-            <span className="text-sm font-black text-[#FF4D00]">{tournament.joined_slots}/{tournament.max_slots}</span>
+            <span className="text-sm font-black text-[#FF4D00]">{tournament.joined_slots || 0}/{tournament.max_slots}</span>
           </div>
         </div>
 
         {/* Join Button */}
         <div className="mt-6">
           <button
-            onClick={handleJoin}
-            disabled={joining || tournament.joined_slots >= tournament.max_slots}
-            className="w-full py-4 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center justify-center gap-2"
+            onClick={handleOpenJoin}
+            disabled={joining || isFull || notEnoughSlots}
+            className="w-full py-4 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {joining ? 'Processing...' : tournament.joined_slots >= tournament.max_slots ? 'MATCH SLOTS FULL' : 'CONFIRM & JOIN MATCH'}
+            {isFull
+              ? 'MATCH SLOTS FULL'
+              : notEnoughSlots
+              ? `ONLY ${slotsLeft} SLOTS LEFT (NEEDS ${requiredCount})`
+              : `JOIN MATCH (${requiredCount} ${requiredCount === 4 ? 'SQUAD' : requiredCount === 2 ? 'DUO' : 'SOLO'} SLOTS)`}
           </button>
         </div>
       </div>
@@ -141,7 +222,7 @@ export default function TournamentDetailPage() {
         {[
           { id: 'rules', label: 'Overview & Rules' },
           { id: 'prizes', label: 'Prize Distribution' },
-          { id: 'players', label: `Joined Players (${participants.length})` },
+          { id: 'players', label: `Joined Teams / Players (${participants.length})` },
           { id: 'stream', label: 'Watch Live' },
         ].map((tab) => (
           <button
@@ -181,19 +262,55 @@ export default function TournamentDetailPage() {
         </div>
       )}
 
+      {/* Joined Players / Teams Tab */}
       {activeTab === 'players' && (
         <div className="bg-[#151A23] border border-white/10 rounded-2xl p-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {participants.map((p, idx) => (
-              <div key={p.id} className="bg-[#0B0E14] p-3 rounded-xl border border-white/5 flex items-center gap-3">
-                <span className="text-xs font-mono text-[#FF4D00] font-black">#{idx + 1}</span>
-                <div>
-                  <h4 className="text-xs font-bold text-white">{p.profiles?.in_game_name || 'Player'}</h4>
-                  <p className="text-[10px] text-slate-500 font-mono">UID: {p.profiles?.free_fire_uid}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+          {participants.length === 0 ? (
+            <div className="text-center py-8 text-slate-500 text-xs">No teams registered yet. Be the first to join!</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {participants.map((p, idx) => {
+                const teamRoster = Array.isArray(p.teammate_details) ? p.teammate_details : [];
+                return (
+                  <div key={p.id} className="bg-[#0B0E14] p-4 rounded-2xl border border-white/5 space-y-3">
+                    <div className="flex items-center justify-between border-b border-white/5 pb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono text-[#FF4D00] font-black">#{idx + 1}</span>
+                        <h4 className="text-xs font-black text-white uppercase">{p.team_name ? p.team_name : (p.profiles?.in_game_name || 'Player')}</h4>
+                      </div>
+                      <span className="text-[10px] font-bold text-slate-400 bg-white/5 px-2 py-0.5 rounded">
+                        Slot #{p.slot_number}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {/* Leader */}
+                      <div className="flex justify-between items-center text-xs bg-[#151A23] px-2.5 py-1.5 rounded-lg border border-white/5">
+                        <span className="font-bold text-white flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FF4D00]"></span>
+                          {p.profiles?.in_game_name || teamRoster[0]?.ign || 'Leader'}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          UID: {p.profiles?.free_fire_uid || teamRoster[0]?.ff_uid || 'N/A'}
+                        </span>
+                      </div>
+
+                      {/* Teammates */}
+                      {teamRoster.slice(1).map((tm: any, tIdx: number) => (
+                        <div key={tIdx} className="flex justify-between items-center text-xs bg-[#151A23]/60 px-2.5 py-1.5 rounded-lg border border-white/5">
+                          <span className="text-slate-300 flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#00E676]"></span>
+                            {tm.ign}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-mono">UID: {tm.ff_uid}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -217,64 +334,114 @@ export default function TournamentDetailPage() {
         </div>
       )}
 
-      {/* Squad / Duo Teammates Modal */}
-      {showSquadModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-md w-full space-y-4">
-            <div className="flex justify-between items-center">
-              <h3 className="text-base font-bold text-white uppercase">Enter Teammate Details</h3>
-              <button onClick={() => setShowSquadModal(false)} className="text-slate-400 hover:text-white"><X size={18} /></button>
-            </div>
-
-            <div>
-              <label className="text-xs text-slate-300 font-bold block mb-1">Team Name</label>
-              <input
-                type="text"
-                required
-                value={teamName}
-                onChange={(e) => setTeamName(e.target.value)}
-                placeholder="e.g. Team Venom"
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
-              />
-            </div>
-
-            {teammates.slice(0, tournament.game_mode === 'Duo' ? 1 : 3).map((tm, idx) => (
-              <div key={idx} className="space-y-1 bg-[#0B0E14] p-3 rounded-xl border border-white/5">
-                <span className="text-[10px] text-slate-400 uppercase font-bold">Teammate #{idx + 2}</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="IGN"
-                    value={tm.ign}
-                    onChange={(e) => {
-                      const updated = [...teammates];
-                      updated[idx].ign = e.target.value;
-                      setTeammates(updated);
-                    }}
-                    className="bg-[#151A23] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Free Fire UID"
-                    value={tm.ff_uid}
-                    onChange={(e) => {
-                      const updated = [...teammates];
-                      updated[idx].ff_uid = e.target.value;
-                      setTeammates(updated);
-                    }}
-                    className="bg-[#151A23] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
-                  />
-                </div>
+      {/* Dynamic Squad / Duo / Solo Registration Modal */}
+      {showJoinModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[#151A23] border border-white/15 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl relative my-8">
+            <div className="flex justify-between items-center border-b border-white/10 pb-3">
+              <div>
+                <span className="text-[10px] font-black uppercase text-[#FF4D00] tracking-wider">
+                  {tournament.game_mode} Registration
+                </span>
+                <h3 className="text-base font-black text-white uppercase mt-0.5">
+                  Enter Player Details ({requiredCount} {requiredCount > 1 ? 'Players' : 'Player'})
+                </h3>
               </div>
-            ))}
+              <button
+                onClick={() => setShowJoinModal(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg bg-white/5"
+              >
+                <X size={18} />
+              </button>
+            </div>
 
-            <button
-              onClick={() => executeJoin(teammates.filter(t => t.ign))}
-              disabled={joining}
-              className="w-full py-3 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all"
-            >
-              {joining ? 'Validating...' : 'CONFIRM SQUAD REGISTRATION'}
-            </button>
+            {/* Slots Booked Badge */}
+            <div className="bg-[#0B0E14] p-3 rounded-2xl border border-white/5 flex items-center justify-between text-xs">
+              <span className="text-slate-400">Slots that will be booked:</span>
+              <span className="font-black text-[#FF4D00] bg-[#FF4D00]/10 border border-[#FF4D00]/20 px-2.5 py-1 rounded-xl">
+                +{requiredCount} Slots ({tournament.joined_slots || 0} ➔ {(tournament.joined_slots || 0) + requiredCount}/{tournament.max_slots})
+              </span>
+            </div>
+
+            {modalError && (
+              <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-xs text-red-400 flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
+
+            {/* Team Name input for Duo / Squad */}
+            {requiredCount > 1 && (
+              <div>
+                <label className="text-xs text-slate-300 font-bold block mb-1">
+                  Team Name <span className="text-[#FF4D00]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={teamName}
+                  onChange={(e) => setTeamName(e.target.value)}
+                  placeholder="e.g. Team Venom, GodLike, Total Gaming"
+                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#FF4D00]"
+                />
+              </div>
+            )}
+
+            {/* Player Inputs */}
+            <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+              {players.slice(0, requiredCount).map((p, idx) => (
+                <div key={idx} className="space-y-2 bg-[#0B0E14] p-3.5 rounded-2xl border border-white/5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-white uppercase font-black flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-full ${idx === 0 ? 'bg-[#FF4D00]' : 'bg-[#00E676]'}`}></span>
+                      {idx === 0 ? 'Player 1 (Team Leader / You)' : `Player ${idx + 1} (Teammate)`}
+                    </span>
+                    {idx === 0 && (
+                      <span className="text-[9px] uppercase font-bold text-[#FF4D00] bg-[#FF4D00]/10 px-2 py-0.5 rounded">
+                        Leader
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-slate-400 block mb-1">Free Fire IGN (Game Name)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Raistar_07"
+                        value={p.ign}
+                        onChange={(e) => handlePlayerChange(idx, 'ign', e.target.value)}
+                        className="w-full bg-[#151A23] border border-white/10 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#FF4D00]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-400 block mb-1">Free Fire UID (Numbers)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 1984729104"
+                        value={p.ff_uid}
+                        onChange={(e) => handlePlayerChange(idx, 'ff_uid', e.target.value)}
+                        className="w-full bg-[#151A23] border border-white/10 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#FF4D00]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Confirm Button */}
+            <div className="pt-2">
+              <button
+                onClick={executeJoin}
+                disabled={joining}
+                className="w-full py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#FF4D00]/25 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {joining ? 'Registering Team...' : `CONFIRM REGISTRATION & BOOK ${requiredCount} SLOTS`}
+              </button>
+              <p className="text-[10px] text-slate-500 text-center mt-2">
+                Make sure all Free Fire UIDs are 100% correct. Room details will unlock in My Matches.
+              </p>
+            </div>
           </div>
         </div>
       )}
