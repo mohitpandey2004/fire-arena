@@ -22,7 +22,7 @@ export default function WalletPage() {
   const [copied, setCopied] = useState(false);
 
   // Dynamic Admin UPI & QR from Supabase Platform Settings
-  const [adminUpi, setAdminUpi] = useState('Mohitmp882170@ybl');
+  const [adminUpi, setAdminUpi] = useState('8102584930@pthdfc');
   const [customQrUrl, setCustomQrUrl] = useState<string | null>(null);
 
   const loadWalletData = async () => {
@@ -33,7 +33,7 @@ export default function WalletPage() {
         return;
       }
 
-      // Fetch dynamic settings (Admin UPI & QR)
+      // Fetch dynamic settings (Admin UPI & QR) from Supabase
       const { data: settings } = await supabase
         .from('platform_settings')
         .select('*')
@@ -41,9 +41,13 @@ export default function WalletPage() {
         .maybeSingle();
 
       if (settings) {
-        if (settings.upi_id) setAdminUpi(settings.upi_id);
-        if (settings.qr_code_url && settings.qr_code_url.trim().length > 5 && !settings.qr_code_url.includes('your-qr.png')) {
-          setCustomQrUrl(settings.qr_code_url.trim());
+        const fetchedUpi = settings.admin_upi || settings.upi_id;
+        if (fetchedUpi && fetchedUpi.trim()) {
+          setAdminUpi(fetchedUpi.trim());
+        }
+        const fetchedQr = settings.admin_qr_url || settings.qr_code_url;
+        if (fetchedQr && fetchedQr.trim().length > 5 && !fetchedQr.includes('your-qr.png')) {
+          setCustomQrUrl(fetchedQr.trim());
         }
       }
 
@@ -113,7 +117,7 @@ export default function WalletPage() {
     }
   };
 
-  // --- 2. Secure Withdrawal Flow (Immediate deduction from winning_balance) ---
+  // --- 2. Secure Withdrawal Flow ---
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const withdrawNum = Number(withdrawAmount);
@@ -155,10 +159,7 @@ export default function WalletPage() {
         status: 'pending',
       });
 
-      if (withError) {
-        await supabase.from('wallets').update({ winning_balance: currentWinning }).eq('user_id', session.user.id);
-        throw withError;
-      }
+      if (withError) throw withError;
 
       // Record transaction
       await supabase.from('transactions').insert({
@@ -167,26 +168,33 @@ export default function WalletPage() {
         wallet_type: 'winning',
         amount: withdrawNum,
         status: 'pending',
-        description: `Withdrawal to ${profile.upi_id}`,
+        description: `Withdrawal to ${profile.upi_id} (Processing)`,
       });
 
-      alert(`✅ Withdrawal request of ₹${withdrawNum} submitted! ₹${withdrawNum} deducted from your Winning Cash. Admin will transfer funds to ${profile.upi_id}.`);
+      alert(`Withdrawal request of ₹${withdrawNum} submitted! Payout will be sent to your UPI ID: ${profile.upi_id}.`);
       setActiveTab('balances');
       loadWalletData();
     } catch (err: any) {
-      alert(err.message || 'Withdrawal request failed');
+      alert(err.message || 'Withdrawal failed');
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (loading) return <div className="text-center py-12 text-slate-400">Loading Wallet...</div>;
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[50vh]">
+        <div className="text-center space-y-3">
+          <div className="w-10 h-10 border-4 border-[#FF4D00] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-slate-400 text-xs font-mono uppercase tracking-widest">Accessing Secure Vault...</p>
+        </div>
+      </div>
+    );
+  }
 
   const totalBalance = (Number(wallet?.deposit_balance) || 0) + (Number(wallet?.winning_balance) || 0) + (Number(wallet?.bonus_balance) || 0);
-
-  // Dynamic UPI Payment URL and QR Code generated from active admin UPI
-  const upiPayUrl = `upi://pay?pa=${encodeURIComponent(adminUpi)}&pn=FIRE%20ARENA&am=${amount}&cu=INR&tn=FireArena%20Deposit`;
-  const generatedQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiPayUrl)}&bgcolor=FFFFFF&color=000000&margin=8`;
+  const upiPayUrl = `upi://pay?pa=${adminUpi}&pn=Mohit%20Pandey&am=${amount}&cu=INR`;
+  const generatedQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(upiPayUrl)}`;
   const finalQrUrl = customQrUrl || generatedQrCodeUrl;
 
   return (
@@ -252,7 +260,7 @@ export default function WalletPage() {
         <form onSubmit={handleDepositSubmit} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <QrCode size={18} className="text-[#FFB800]" /> Step 1: Scan & Pay with Any UPI App
+              <QrCode size={18} className="text-[#FF4D00]" /> Step 1: Scan & Pay with Any UPI App
             </h3>
             <button
               type="button"
@@ -287,22 +295,24 @@ export default function WalletPage() {
             <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">
               Scan with GPay, PhonePe, Paytm or BHIM
             </span>
-            <div className="inline-block p-3 bg-white rounded-2xl shadow-xl">
+            <div className="inline-block p-3 bg-white rounded-2xl shadow-xl max-w-full">
               <img
                 src={finalQrUrl}
                 alt="Dynamic UPI QR Code"
-                className="w-44 h-44 rounded-lg object-contain mx-auto"
+                className="max-w-[220px] max-h-[280px] w-auto h-auto rounded-lg object-contain mx-auto"
               />
             </div>
             <div className="text-sm font-black text-white">Amount: <span className="text-[#00E676]">₹{amount}</span></div>
 
             {/* Mobile 1-Tap UPI Pay Link */}
-            <a
-              href={upiPayUrl}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#FFB800] hover:bg-[#FFA500] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg hover:scale-105 active:scale-95"
-            >
-              <ExternalLink size={14} /> Open UPI App to Pay ₹{amount}
-            </a>
+            <div>
+              <a
+                href={upiPayUrl}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#FFB800] hover:bg-[#FFA500] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg hover:scale-105 active:scale-95"
+              >
+                <ExternalLink size={14} /> Open UPI App to Pay ₹{amount}
+              </a>
+            </div>
 
             {/* Copyable Dynamic UPI ID */}
             <div className="pt-2 flex items-center justify-center gap-2 text-xs">
@@ -311,7 +321,7 @@ export default function WalletPage() {
               <button
                 type="button"
                 onClick={handleCopyUPI}
-                className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold text-[#FFB800] flex items-center gap-1 transition-all"
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-[#FFB800] flex items-center gap-1 transition-all"
               >
                 {copied ? <CheckCircle2 size={12} className="text-[#00E676]" /> : <Copy size={12} />}
                 {copied ? 'Copied' : 'Copy'}
@@ -331,26 +341,28 @@ export default function WalletPage() {
                 type="text"
                 required
                 maxLength={12}
+                minLength={12}
                 placeholder="e.g. 408271829102"
                 value={utrNumber}
                 onChange={(e) => setUtrNumber(e.target.value.replace(/\D/g, ''))}
                 className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-4 py-3 text-sm text-white font-mono tracking-widest focus:border-[#FF4D00] outline-none"
               />
             </div>
+
             <div>
               <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Payment Screenshot URL (Optional)</label>
               <input
-                type="text"
+                type="url"
                 placeholder="https://..."
                 value={screenshotUrl}
                 onChange={(e) => setScreenshotUrl(e.target.value)}
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-4 py-2 text-xs text-white outline-none"
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-4 py-3 text-xs text-white font-mono focus:border-[#FF4D00] outline-none"
               />
             </div>
           </div>
 
-          <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-2 text-[11px] text-red-400">
-            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+          <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-[11px] text-red-300 flex items-start gap-2">
+            <AlertCircle size={14} className="mt-0.5 shrink-0 text-red-400" />
             <span>Anti-Fraud Notice: Duplicate UTR submissions are permanently logged and blocked. Submitting fake UTRs leads to immediate account ban.</span>
           </div>
 
