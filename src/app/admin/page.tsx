@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   ShieldAlert, RefreshCw, Check, X, ShieldX, Plus, Trophy, Award,
   AlertTriangle, Radio, Users, CheckCircle2, DollarSign, Calendar,
-  Search, Copy, ExternalLink, Settings, Edit2, Trash2
+  Search, Copy, ExternalLink, Settings, Edit2, Trash2, ArrowDownCircle, ArrowUpCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -14,19 +14,14 @@ export default function AdminPage() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const [metrics, setMetrics] = useState({
-    profit: 0,
-    deposits: 0,
-    pendingWith: 0,
-    activeTourneys: 0,
-  });
-
-  const [activeTab, setActiveTab] = useState<'tournaments' | 'payouts' | 'players' | 'settings' | 'bans'>('tournaments');
+  const [activeTab, setActiveTab] = useState<'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans'>('withdrawals');
 
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [players, setPlayers] = useState<any[]>([]);
+  const [playerMap, setPlayerMap] = useState<{ [id: string]: any }>({});
+  const [walletMap, setWalletMap] = useState<{ [id: string]: any }>({});
   const [blacklist, setBlacklist] = useState<any[]>([]);
 
   const [playerSearch, setPlayerSearch] = useState('');
@@ -93,30 +88,48 @@ export default function AdminPage() {
   const loadAdminData = async () => {
     setLoading(true);
 
+    // 1. Load Profiles & Create Fast Lookup Map
+    const { data: pList } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
+    const pMap: { [id: string]: any } = {};
+    if (pList) {
+      setPlayers(pList);
+      pList.forEach((p) => { pMap[p.id] = p; });
+      setPlayerMap(pMap);
+    }
+
+    // 2. Load Wallets
+    const { data: wals } = await supabase.from('wallets').select('*');
+    const wMap: { [id: string]: any } = {};
+    if (wals) {
+      wals.forEach((w) => { wMap[w.user_id] = w; });
+      setWalletMap(wMap);
+    }
+
+    // 3. Load Withdrawals (Direct select without foreign key conflicts)
+    const { data: wList, error: wErr } = await supabase
+      .from('withdrawals')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (wErr) console.error('Withdrawals fetch error:', wErr);
+    if (wList) setWithdrawals(wList);
+
+    // 4. Load Deposits
+    const { data: dList, error: dErr } = await supabase
+      .from('deposits')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (dErr) console.error('Deposits fetch error:', dErr);
+    if (dList) setDeposits(dList);
+
+    // 5. Load Tournaments
     const { data: tList } = await supabase.from('tournaments').select('*').order('match_time', { ascending: false });
     if (tList) setTournaments(tList);
 
-    const { data: dList } = await supabase
-      .from('deposits')
-      .select('*, profiles(in_game_name, free_fire_uid, email)')
-      .order('created_at', { ascending: false });
-    if (dList) setDeposits(dList);
-
-    const { data: wList } = await supabase
-      .from('withdrawals')
-      .select('*, profiles(in_game_name, free_fire_uid, email, upi_id)')
-      .order('created_at', { ascending: false });
-    if (wList) setWithdrawals(wList);
-
-    const { data: pList } = await supabase
-      .from('profiles')
-      .select('*, wallets(*)')
-      .order('created_at', { ascending: false });
-    if (pList) setPlayers(pList);
-
+    // 6. Blacklist
     const { data: bList } = await supabase.from('uid_blacklist').select('*').order('banned_at', { ascending: false });
     if (bList) setBlacklist(bList);
 
+    // 7. Settings
     const { data: sett } = await supabase.from('platform_settings').select('*').limit(1).single();
     if (sett) {
       setSettings({
@@ -126,17 +139,6 @@ export default function AdminPage() {
       });
     }
 
-    const totalDeposits = dList ? dList.filter(d => d.status === 'approved').reduce((acc, d) => acc + Number(d.amount), 0) : 0;
-    const pendingW = wList ? wList.filter(w => w.status === 'pending').reduce((acc, w) => acc + Number(w.amount), 0) : 0;
-    const activeT = tList ? tList.filter(t => t.status === 'live' || t.status === 'upcoming').length : 0;
-
-    setMetrics({
-      profit: Math.round(totalDeposits * 0.15),
-      deposits: totalDeposits,
-      pendingWith: pendingW,
-      activeTourneys: activeT,
-    });
-
     setLoading(false);
   };
 
@@ -144,6 +146,108 @@ export default function AdminPage() {
     navigator.clipboard.writeText(text);
     setCopiedUpi(id);
     setTimeout(() => setCopiedUpi(null), 2000);
+  };
+
+  const handleWithdrawalAction = async (withItem: any, action: 'paid' | 'rejected') => {
+    try {
+      if (action === 'paid') {
+        const { error: updErr } = await supabase
+          .from('withdrawals')
+          .update({ status: 'paid', updated_at: new Date().toISOString() })
+          .eq('id', withItem.id);
+
+        if (updErr) throw updErr;
+
+        await supabase.from('transactions').insert({
+          user_id: withItem.user_id,
+          type: 'withdrawal',
+          wallet_type: 'winning',
+          amount: withItem.amount,
+          status: 'completed',
+          description: `Withdrawal Paid to UPI: ${withItem.upi_id}`,
+          reference_id: withItem.id,
+        });
+
+        alert(`✅ ₹${withItem.amount} marked as Paid! Player can see completion in their wallet.`);
+      } else {
+        const { data: currentWallet } = await supabase
+          .from('wallets')
+          .select('winning_balance')
+          .eq('user_id', withItem.user_id)
+          .single();
+
+        const currentWin = currentWallet ? Number(currentWallet.winning_balance) : 0;
+        await supabase
+          .from('wallets')
+          .update({ winning_balance: currentWin + Number(withItem.amount) })
+          .eq('user_id', withItem.user_id);
+
+        await supabase
+          .from('withdrawals')
+          .update({ status: 'rejected' })
+          .eq('id', withItem.id);
+
+        await supabase.from('transactions').insert({
+          user_id: withItem.user_id,
+          type: 'deposit',
+          wallet_type: 'winning',
+          amount: withItem.amount,
+          status: 'completed',
+          description: `Withdrawal Rejected & Refunded: ₹${withItem.amount}`,
+          reference_id: withItem.id,
+        });
+
+        alert(`❌ Withdrawal rejected and ₹${withItem.amount} refunded back to player winning cash.`);
+      }
+      loadAdminData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to update withdrawal');
+    }
+  };
+
+  const handleDepositAction = async (depositItem: any, action: 'approved' | 'rejected') => {
+    try {
+      if (action === 'approved') {
+        const { data: currentWallet } = await supabase
+          .from('wallets')
+          .select('deposit_balance')
+          .eq('user_id', depositItem.user_id)
+          .single();
+
+        const currentDep = currentWallet ? Number(currentWallet.deposit_balance) : 0;
+        await supabase
+          .from('wallets')
+          .update({ deposit_balance: currentDep + Number(depositItem.amount) })
+          .eq('user_id', depositItem.user_id);
+
+        await supabase
+          .from('deposits')
+          .update({ status: 'approved', reviewed_at: new Date().toISOString() })
+          .eq('id', depositItem.id);
+
+        await supabase.from('transactions').insert({
+          user_id: depositItem.user_id,
+          type: 'deposit',
+          wallet_type: 'deposit',
+          amount: depositItem.amount,
+          status: 'completed',
+          description: `Deposit Approved via UTR: ${depositItem.utr_number}`,
+          reference_id: depositItem.id,
+        });
+
+        alert(`✅ Deposit of ₹${depositItem.amount} Approved & Credited to Player Wallet!`);
+      } else {
+        await supabase
+          .from('deposits')
+          .update({ status: 'rejected', reviewed_at: new Date().toISOString() })
+          .eq('id', depositItem.id);
+
+        alert(`❌ Deposit of ₹${depositItem.amount} Rejected.`);
+      }
+      loadAdminData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to update deposit');
+    }
   };
 
   const handleCreateTournament = async (e: React.FormEvent) => {
@@ -263,33 +367,6 @@ export default function AdminPage() {
     }
   };
 
-  const handleWithdrawalAction = async (withItem: any, action: 'paid' | 'rejected') => {
-    try {
-      if (action === 'paid') {
-        await supabase.from('withdrawals').update({ status: 'paid', updated_at: new Date().toISOString() }).eq('id', withItem.id);
-        await supabase.from('transactions').insert({
-          user_id: withItem.user_id,
-          type: 'withdrawal',
-          wallet_type: 'winning',
-          amount: withItem.amount,
-          status: 'completed',
-          description: `Withdrawal Paid to UPI: ${withItem.upi_id || withItem.profiles?.upi_id}`,
-          reference_id: withItem.id,
-        });
-        alert('✅ Marked as Paid and logged in transactions!');
-      } else {
-        const { data: wall } = await supabase.from('wallets').select('winning_balance').eq('user_id', withItem.user_id).single();
-        const currentWin = wall ? Number(wall.winning_balance) : 0;
-        await supabase.from('wallets').update({ winning_balance: currentWin + Number(withItem.amount) }).eq('user_id', withItem.user_id);
-        await supabase.from('withdrawals').update({ status: 'rejected' }).eq('id', withItem.id);
-        alert('❌ Withdrawal rejected and amount refunded back to player wallet.');
-      }
-      loadAdminData();
-    } catch (err: any) {
-      alert(err.message || 'Failed to update withdrawal');
-    }
-  };
-
   const handleBroadcastRoom = async (tourneyId: string) => {
     const creds = roomCreds[tourneyId];
     if (!creds?.roomId || !creds?.roomPass) {
@@ -378,6 +455,9 @@ export default function AdminPage() {
     }
   };
 
+  const pendingWithdrawalsCount = withdrawals.filter(w => w.status === 'pending').length;
+  const pendingDepositsCount = deposits.filter(d => d.status === 'pending').length;
+
   const filteredPlayers = players.filter((p) => {
     const q = playerSearch.toLowerCase();
     return (
@@ -399,7 +479,7 @@ export default function AdminPage() {
             Super Admin Control
           </span>
           <h1 className="text-2xl font-black text-white uppercase mt-1">Fire Arena Admin Center</h1>
-          <p className="text-xs text-slate-400">Manage Tournaments, Declare Results, Payouts & Player Coin Control</p>
+          <p className="text-xs text-slate-400">Manage Matches, Payouts, Deposits, Coins & Settings</p>
         </div>
 
         <button
@@ -430,19 +510,23 @@ export default function AdminPage() {
       {/* Metrics Row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
-          <span className="text-[10px] text-slate-400 uppercase font-bold block">Total Deposits</span>
-          <span className="text-xl font-black text-white mt-1 block">₹{metrics.deposits}</span>
+          <span className="text-[10px] text-slate-400 uppercase font-bold block">Pending Withdrawals</span>
+          <span className="text-xl font-black text-[#FFB800] mt-1 block">
+            {pendingWithdrawalsCount} Requests
+          </span>
         </div>
         <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
-          <span className="text-[10px] text-slate-400 uppercase font-bold block">Pending Withdrawals</span>
-          <span className="text-xl font-black text-[#FFB800] mt-1 block">₹{metrics.pendingWith}</span>
+          <span className="text-[10px] text-slate-400 uppercase font-bold block">Pending Deposits</span>
+          <span className="text-xl font-black text-[#00E676] mt-1 block">
+            {pendingDepositsCount} Requests
+          </span>
         </div>
         <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
           <span className="text-[10px] text-slate-400 uppercase font-bold block">Active Tournaments</span>
-          <span className="text-xl font-black text-[#00E676] mt-1 block">{metrics.activeTourneys}</span>
+          <span className="text-xl font-black text-white mt-1 block">{tournaments.length}</span>
         </div>
         <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
-          <span className="text-[10px] text-slate-400 uppercase font-bold block">Total Registered Players</span>
+          <span className="text-[10px] text-slate-400 uppercase font-bold block">Registered Players</span>
           <span className="text-xl font-black text-[#FF4D00] mt-1 block">{players.length}</span>
         </div>
       </div>
@@ -450,11 +534,12 @@ export default function AdminPage() {
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-white/10 pb-2 overflow-x-auto">
         {[
-          { id: 'tournaments', label: `Tournaments (${tournaments.length})` },
-          { id: 'payouts', label: `💸 Payouts & Withdrawals (${withdrawals.filter(w => w.status === 'pending').length} Pending)` },
-          { id: 'players', label: `Players & Coins (${filteredPlayers.length})` },
-          { id: 'settings', label: 'App Settings (UPI/QR)' },
-          { id: 'bans', label: 'UID Blacklist' },
+          { id: 'withdrawals', label: `💸 Withdrawals & Payouts (${pendingWithdrawalsCount})` },
+          { id: 'deposits', label: `💳 UPI Deposits (${pendingDepositsCount})` },
+          { id: 'tournaments', label: `🏆 Tournaments (${tournaments.length})` },
+          { id: 'players', label: `👥 Players & Coins (${filteredPlayers.length})` },
+          { id: 'settings', label: '⚙️ App Settings (UPI/QR)' },
+          { id: 'bans', label: '🚫 UID Blacklist' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -470,7 +555,201 @@ export default function AdminPage() {
         ))}
       </div>
 
-      {/* TAB 1: TOURNAMENTS */}
+      {/* TAB 1: WITHDRAWALS & PAYOUTS */}
+      {activeTab === 'withdrawals' && (
+        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
+          <div className="flex justify-between items-center border-b border-white/5 pb-3">
+            <div>
+              <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
+                <DollarSign className="text-[#00E676]" size={18} /> Player Withdrawal Requests & Payouts
+              </h3>
+              <p className="text-xs text-slate-400">
+                1-Click Copy Player UPI, send payment via PhonePe/GPay/Paytm, and click "Mark Paid".
+              </p>
+            </div>
+            <button onClick={loadAdminData} className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-xl text-xs flex items-center gap-1.5">
+              <RefreshCw size={14} /> Refresh
+            </button>
+          </div>
+
+          {withdrawals.length === 0 ? (
+            <div className="text-center py-12 text-slate-500 text-xs">
+              No withdrawal requests submitted yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/5">
+              {withdrawals.map((w) => {
+                const player = playerMap[w.user_id];
+                const targetUpi = w.upi_id || player?.upi_id || 'N/A';
+                const isPending = w.status === 'pending';
+
+                return (
+                  <div key={w.id} className="py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-black text-white uppercase">
+                          {player?.in_game_name || 'Player'}
+                        </span>
+                        <span className="text-xs text-[#FF4D00] font-mono font-bold">
+                          UID: {player?.free_fire_uid || 'N/A'}
+                        </span>
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                          w.status === 'paid'
+                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                            : w.status === 'rejected'
+                            ? 'bg-red-500/10 text-red-400'
+                            : 'bg-amber-500/10 text-amber-400 border border-amber-500/20 animate-pulse'
+                        }`}>
+                          {w.status === 'pending' ? '⏳ PENDING' : w.status === 'paid' ? '✅ PAID' : '❌ REJECTED'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="text-slate-400 font-bold">Player UPI ID:</span>
+                        <span className="font-mono text-white bg-black/60 px-2.5 py-1 rounded-lg border border-white/15 text-xs font-bold">
+                          {targetUpi}
+                        </span>
+                        {targetUpi !== 'N/A' && (
+                          <button
+                            onClick={() => handleCopy(targetUpi, w.id)}
+                            className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 rounded-lg text-xs font-bold flex items-center gap-1 transition-all"
+                          >
+                            {copiedUpi === w.id ? <Check size={12} /> : <Copy size={12} />}
+                            {copiedUpi === w.id ? 'Copied!' : 'Copy UPI'}
+                          </button>
+                        )}
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 font-mono">
+                        Email: {player?.email || 'N/A'} • Requested: {new Date(w.created_at).toLocaleString()}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <div className="text-right">
+                        <span className="text-[10px] text-slate-400 uppercase font-bold block">Withdrawal Amount</span>
+                        <span className="text-2xl font-black text-[#FFB800]">₹{w.amount}</span>
+                      </div>
+
+                      {isPending && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleWithdrawalAction(w, 'paid')}
+                            className="px-3.5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg flex items-center gap-1"
+                          >
+                            <Check size={14} /> Mark Paid
+                          </button>
+                          <button
+                            onClick={() => handleWithdrawalAction(w, 'rejected')}
+                            className="px-3.5 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 font-bold text-xs uppercase rounded-xl transition-all"
+                          >
+                            Reject & Refund
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: UPI DEPOSITS */}
+      {activeTab === 'deposits' && (
+        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
+          <div className="flex justify-between items-center border-b border-white/5 pb-3">
+            <div>
+              <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
+                <ArrowDownCircle className="text-[#00E676]" size={18} /> Player Add Money (UPI / UTR Deposits)
+              </h3>
+              <p className="text-xs text-slate-400">
+                Verify the 12-digit UTR in your bank statement, then click "Approve" to credit player deposit cash.
+              </p>
+            </div>
+            <button onClick={loadAdminData} className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-xl text-xs flex items-center gap-1.5">
+              <RefreshCw size={14} /> Refresh
+            </button>
+          </div>
+
+          {deposits.length === 0 ? (
+            <div className="text-center py-12 text-slate-500 text-xs">No deposit requests submitted yet.</div>
+          ) : (
+            <div className="divide-y divide-white/5">
+              {deposits.map((d) => {
+                const player = playerMap[d.user_id];
+                const isPending = d.status === 'pending';
+
+                return (
+                  <div key={d.id} className="py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-black text-white uppercase">{player?.in_game_name || 'Player'}</span>
+                        <span className="text-xs text-[#FF4D00] font-mono font-bold">UID: {player?.free_fire_uid || 'N/A'}</span>
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                          d.status === 'approved' ? 'bg-emerald-500/10 text-emerald-400' : d.status === 'rejected' ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-400 animate-pulse'
+                        }`}>
+                          {d.status}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="text-slate-400 font-bold">12-Digit UTR:</span>
+                        <span className="font-mono text-white bg-black/60 px-2.5 py-1 rounded-lg border border-white/15 text-xs font-bold">
+                          {d.utr_number}
+                        </span>
+                        <button
+                          onClick={() => handleCopy(d.utr_number, d.id)}
+                          className="px-2 py-0.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded text-xs"
+                        >
+                          {copiedUpi === d.id ? 'Copied!' : 'Copy UTR'}
+                        </button>
+                      </div>
+
+                      {d.screenshot_url && (
+                        <a href={d.screenshot_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-[#FF4D00] hover:underline flex items-center gap-1">
+                          <ExternalLink size={12} /> View Payment Screenshot
+                        </a>
+                      )}
+
+                      <p className="text-[11px] text-slate-500 font-mono">
+                        Date: {new Date(d.created_at).toLocaleString()}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <div className="text-right">
+                        <span className="text-[10px] text-slate-400 uppercase font-bold block">Deposit Amount</span>
+                        <span className="text-2xl font-black text-[#00E676]">₹{d.amount}</span>
+                      </div>
+
+                      {isPending && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleDepositAction(d, 'approved')}
+                            className="px-3.5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg flex items-center gap-1"
+                          >
+                            <Check size={14} /> Approve & Credit
+                          </button>
+                          <button
+                            onClick={() => handleDepositAction(d, 'rejected')}
+                            className="px-3.5 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 font-bold text-xs uppercase rounded-xl transition-all"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: TOURNAMENTS */}
       {activeTab === 'tournaments' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4">
@@ -491,7 +770,7 @@ export default function AdminPage() {
                     <h3 className="text-base font-black text-white mt-1">{t.title}</h3>
                     <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
                       <Clock size={12} className="text-[#FFB800]" />
-                      {new Date(t.match_time).toLocaleString()}
+                      {new Date(t.match_time).toLocaleString()} • Joined: {t.joined_slots || 0}/{t.max_slots} Slots
                     </p>
                   </div>
 
@@ -542,93 +821,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 2: PAYOUTS & WITHDRAWALS */}
-      {activeTab === 'payouts' && (
-        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
-          <div className="flex justify-between items-center border-b border-white/5 pb-3">
-            <div>
-              <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
-                <DollarSign className="text-[#00E676]" size={18} /> Player Withdrawal Requests & Payouts
-              </h3>
-              <p className="text-xs text-slate-400">Copy player UPI, pay via PhonePe/GPay/Paytm, and click Mark Paid.</p>
-            </div>
-          </div>
-
-          {withdrawals.length === 0 ? (
-            <div className="text-center py-8 text-slate-500 text-xs">No withdrawal requests yet.</div>
-          ) : (
-            <div className="divide-y divide-white/5">
-              {withdrawals.map((w) => {
-                const targetUpi = w.upi_id || w.profiles?.upi_id || 'N/A';
-                return (
-                  <div key={w.id} className="py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-black text-white uppercase">
-                          {w.profiles?.in_game_name || 'Player'}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          UID: {w.profiles?.free_fire_uid || 'N/A'}
-                        </span>
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
-                          w.status === 'paid' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : w.status === 'rejected' ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                        }`}>
-                          {w.status}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="text-slate-400">Withdrawal UPI:</span>
-                        <span className="font-mono text-white bg-black/40 px-2 py-0.5 rounded border border-white/10">
-                          {targetUpi}
-                        </span>
-                        {targetUpi !== 'N/A' && (
-                          <button
-                            onClick={() => handleCopy(targetUpi, w.id)}
-                            className="px-2 py-0.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 rounded text-[10px] font-bold flex items-center gap-1 transition-all"
-                          >
-                            {copiedUpi === w.id ? <Check size={12} /> : <Copy size={12} />}
-                            {copiedUpi === w.id ? 'Copied!' : 'Copy UPI'}
-                          </button>
-                        )}
-                      </div>
-                      <span className="text-[10px] text-slate-500 block">
-                        Requested: {new Date(w.created_at).toLocaleString()}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-400 uppercase block">Amount</span>
-                        <span className="text-xl font-black text-[#FFB800]">₹{w.amount}</span>
-                      </div>
-
-                      {w.status === 'pending' && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleWithdrawalAction(w, 'paid')}
-                            className="px-3 py-2 bg-emerald-500 hover:bg-emerald-600 text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg flex items-center gap-1"
-                          >
-                            <Check size={14} /> Mark Paid
-                          </button>
-                          <button
-                            onClick={() => handleWithdrawalAction(w, 'rejected')}
-                            className="px-3 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-400 font-bold text-xs uppercase rounded-xl transition-all"
-                          >
-                            Reject & Refund
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: PLAYERS & COINS */}
+      {/* TAB 4: PLAYERS & COINS */}
       {activeTab === 'players' && (
         <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
           <div className="flex justify-between items-center border-b border-white/5 pb-3">
@@ -640,7 +833,7 @@ export default function AdminPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredPlayers.map((p) => {
-              const wall = Array.isArray(p.wallets) ? p.wallets[0] : p.wallets;
+              const wall = walletMap[p.id];
               return (
                 <div key={p.id} className="bg-[#0B0E14] p-4 rounded-xl border border-white/5 space-y-2">
                   <div className="flex items-start justify-between">
@@ -690,7 +883,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 4: APP SETTINGS */}
+      {/* TAB 5: APP SETTINGS */}
       {activeTab === 'settings' && (
         <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4 max-w-xl">
           <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
@@ -755,7 +948,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 5: BANS */}
+      {/* TAB 6: BANS */}
       {activeTab === 'bans' && (
         <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4 max-w-xl">
           <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
