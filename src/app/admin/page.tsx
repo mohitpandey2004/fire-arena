@@ -20,10 +20,10 @@ export default function AdminPage() {
 
   // Platform Settings State
   const [platformSettings, setPlatformSettings] = useState({
-    admin_upi: 'firearena.esports@icici',
+    admin_upi: '8102584930@pthdfc',
     admin_qr_url: '',
-    whatsapp_group_url: 'https://chat.whatsapp.com/',
-    ticker_text: '🏆 Rohit_FF won ₹350 in Bermuda Squad • 🏆 Shadow_Ninja won ₹180 in 1v1 PvP',
+    whatsapp_group_url: 'https://chat.whatsapp.com/EjRnYCFsUYyJIgJtE7LWuv?s=cl&p=a&iam=2',
+    ticker_text: '🏆 Mohit won 5005',
   });
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -102,10 +102,10 @@ export default function AdminPage() {
       const { data: pSettings } = await supabase.from('platform_settings').select('*').eq('id', 'global').maybeSingle();
       if (pSettings) {
         setPlatformSettings({
-          admin_upi: pSettings.admin_upi || 'firearena.esports@icici',
-          admin_qr_url: pSettings.admin_qr_url || '',
-          whatsapp_group_url: pSettings.whatsapp_group_url || 'https://chat.whatsapp.com/',
-          ticker_text: pSettings.ticker_text || '🏆 Rohit_FF won ₹350 in Bermuda Squad',
+          admin_upi: pSettings.admin_upi || pSettings.upi_id || '8102584930@pthdfc',
+          admin_qr_url: pSettings.admin_qr_url || pSettings.qr_code_url || '',
+          whatsapp_group_url: pSettings.whatsapp_group_url || 'https://chat.whatsapp.com/EjRnYCFsUYyJIgJtE7LWuv?s=cl&p=a&iam=2',
+          ticker_text: pSettings.ticker_text || '🏆 Mohit won 5005',
         });
       }
 
@@ -129,7 +129,45 @@ export default function AdminPage() {
 
   useEffect(() => {
     loadAdminData();
-  }, [router]);
+  }, []);
+
+  // --- QR PHOTO FILE UPLOAD HANDLER ---
+  const handleQrImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Please choose a QR image under 5MB.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        // Compress for rapid loading and instant database sync
+        const canvas = document.createElement("canvas");
+        const maxDim = 600;
+        let width = img.width;
+        let height = img.height;
+        if (width > height && width > maxDim) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else if (height > maxDim) {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        setPlatformSettings((prev) => ({ ...prev, admin_qr_url: dataUrl }));
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
 
   // --- SAVE PLATFORM SETTINGS ---
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -240,40 +278,40 @@ export default function AdminPage() {
           created_by: session?.user.id,
         });
         if (error) throw error;
-        alert('🎉 Tournament created successfully!');
+        alert('✅ Tournament created successfully!');
       }
       setShowCreateModal(false);
       loadAdminData();
     } catch (err: any) {
-      alert(err.message || 'Operation failed');
+      alert(err.message || 'Action failed');
     } finally {
       setCreating(false);
     }
   };
 
   // --- DELETE TOURNAMENT ---
-  const handleDeleteTourney = async (id: string, title: string) => {
-    const ok = confirm(`⚠️ Are you sure you want to PERMANENTLY DELETE "${title}"?\nThis will remove it completely to keep Supabase clean.`);
-    if (!ok) return;
+  const handleDeleteTourney = async (t: any) => {
+    const confirmDelete = confirm(`Are you sure you want to permanently DELETE "${t.title}" from Supabase?`);
+    if (!confirmDelete) return;
 
     try {
-      const { error } = await supabase.from('tournaments').delete().eq('id', id);
+      const { error } = await supabase.from('tournaments').delete().eq('id', t.id);
       if (error) throw error;
-      alert('🗑️ Tournament deleted permanently.');
+      alert(`🗑️ Tournament "${t.title}" deleted.`);
       loadAdminData();
     } catch (err: any) {
       alert(err.message || 'Failed to delete tournament');
     }
   };
 
-  // --- EDIT PLAYER BALANCE / HACKER PENALTY ---
-  const handleOpenCoinModal = (player: any) => {
-    setSelectedPlayer(player);
-    const w = Array.isArray(player.wallets) ? player.wallets[0] : player.wallets;
+  // --- EDIT PLAYER BALANCE / COINS ---
+  const handleOpenCoinModal = (p: any) => {
+    setSelectedPlayer(p);
+    const w = Array.isArray(p.wallets) ? p.wallets[0] : p.wallets;
     setCoinForm({
-      deposit_balance: String(w?.deposit_balance || 0),
-      winning_balance: String(w?.winning_balance || 0),
-      bonus_balance: String(w?.bonus_balance || 0),
+      deposit_balance: String(w?.deposit_balance || '0'),
+      winning_balance: String(w?.winning_balance || '0'),
+      bonus_balance: String(w?.bonus_balance || '0'),
     });
     setShowCoinModal(true);
   };
@@ -347,7 +385,6 @@ export default function AdminPage() {
     try {
       if (action === 'approve') {
         await supabase.from('deposits').update({ status: 'approved' }).eq('id', dep.id);
-
         const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', dep.user_id).single();
         if (wall) {
           await supabase.from('wallets').update({
@@ -401,15 +438,16 @@ export default function AdminPage() {
             winning_balance: Number(wall.winning_balance) + Number(w.amount)
           }).eq('user_id', w.user_id);
         }
+
         await supabase.from('transactions').insert({
           user_id: w.user_id,
           type: 'refund',
           wallet_type: 'winning',
           amount: w.amount,
-          status: 'completed',
-          description: `Withdrawal Rejected - ₹${w.amount} Refunded to Winning Cash`,
+          status: 'refunded',
+          description: `Withdrawal Rejected & Refunded: ₹${w.amount}`,
         });
-        alert(`❌ Withdrawal rejected. ₹${w.amount} refunded to player wallet.`);
+        alert(`❌ Withdrawal rejected and ₹${w.amount} refunded to player wallet.`);
       }
       loadAdminData();
     } catch (err: any) {
@@ -417,7 +455,7 @@ export default function AdminPage() {
     }
   };
 
-  // --- UPDATE ROOM ID & PASSWORD ---
+  // --- ROOM CREDENTIALS BROADCAST ---
   const handleUpdateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTourney) return;
@@ -512,26 +550,26 @@ export default function AdminPage() {
             wallet_type: 'winning',
             amount: winAmount,
             status: 'completed',
-            description: `Prize for ${selectedTourneyForResults.title} (Rank #${res.rank}, ${res.kills} Kills)`,
+            description: `Match Winning Reward: ${selectedTourneyForResults.title} (Rank #${res.rank}, ${res.kills} Kills)`,
             reference_id: selectedTourneyForResults.id,
           });
         }
       }
 
       await supabase.from('tournaments').update({ status: 'completed' }).eq('id', selectedTourneyForResults.id);
-      confetti();
-      alert('🏆 Match Results declared! Winning Cash automatically credited to all player wallets.');
+      confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+      alert(`🎉 Results Declared! All player ranks, kills, and Winning Cash credited successfully!`);
       setShowDeclareModal(false);
       loadAdminData();
     } catch (err: any) {
-      alert(err.message || 'Result declaration failed');
+      alert(err.message || 'Failed to declare results');
     } finally {
       setDeclaring(false);
     }
   };
 
-  // --- PERMANENT BAN UID ---
-  const handleBanSubmit = async (e: React.FormEvent) => {
+  // --- UID BLACKLIST ---
+  const handleBanUid = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!banUid.trim()) return;
     try {
@@ -627,7 +665,7 @@ export default function AdminPage() {
             activeTab === 'players' ? 'bg-[#FF4D00] text-black shadow-lg shadow-[#FF4D00]/25' : 'bg-[#151A23] text-slate-400 hover:text-white'
           }`}
         >
-          <Users size={14} /> Players & Coins ({playersList.length})
+          <Coins size={14} /> Players & Coins ({playersList.length})
         </button>
 
         <button
@@ -729,44 +767,46 @@ export default function AdminPage() {
                             }}
                             className="px-2 py-1 bg-white/5 hover:bg-white/10 text-white rounded text-[10px] font-bold"
                           >
-                            Room
+                            Room Info
                           </button>
 
+                          {/* Edit Tournament */}
+                          <button
+                            onClick={() => handleOpenEditModal(t)}
+                            className="p-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 rounded transition-all"
+                            title="Edit Tournament"
+                          >
+                            <Edit size={12} />
+                          </button>
+
+                          {/* Delete Tournament */}
+                          <button
+                            onClick={() => handleDeleteTourney(t)}
+                            className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded transition-all"
+                            title="Delete Tournament from Database"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+
+                          {/* Cancel & Refund */}
+                          {t.status !== 'cancelled' && t.status !== 'completed' && (
+                            <button
+                              onClick={() => handleCancelAndRefund(t)}
+                              className="px-2 py-1 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded text-[10px] font-bold"
+                            >
+                              Cancel & Refund
+                            </button>
+                          )}
+
                           {/* Declare Results */}
-                          {t.status !== 'completed' && (
+                          {t.status !== 'completed' && t.status !== 'cancelled' && (
                             <button
                               onClick={() => handleOpenDeclareResults(t)}
-                              className="px-2 py-1 bg-[#FFB800] hover:bg-[#FFA500] text-black rounded text-[10px] font-black uppercase"
+                              className="px-2 py-1 bg-[#00E676] text-black hover:bg-[#00c868] rounded text-[10px] font-black uppercase"
                             >
                               Results
                             </button>
                           )}
-
-                          {/* ✏️ Edit Tournament */}
-                          <button
-                            onClick={() => handleOpenEditModal(t)}
-                            className="px-2 py-1 bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 rounded text-[10px] font-bold flex items-center gap-1"
-                          >
-                            <Edit size={11} /> Edit
-                          </button>
-
-                          {/* Cancel & Refund */}
-                          {t.status !== 'completed' && t.status !== 'cancelled' && (
-                            <button
-                              onClick={() => handleCancelAndRefund(t)}
-                              className="px-2 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 rounded text-[10px] font-bold"
-                            >
-                              Refund
-                            </button>
-                          )}
-
-                          {/* 🗑️ Delete Tournament */}
-                          <button
-                            onClick={() => handleDeleteTourney(t.id, t.title)}
-                            className="px-2 py-1 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded text-[10px] font-bold flex items-center gap-1"
-                          >
-                            <Trash2 size={11} /> Delete
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -778,14 +818,14 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* --- TAB 2: APP & PLATFORM SETTINGS (UPI, QR, WhatsApp, Ticker) --- */}
+      {/* --- TAB 2: APP SETTINGS (UPI, QR IMAGE UPLOAD, TICKER, WHATSAPP) --- */}
       {activeTab === 'settings' && (
-        <div className="bg-[#151A23] border border-white/5 rounded-3xl p-6 max-w-2xl mx-auto space-y-6">
+        <div className="bg-[#151A23] border border-white/5 rounded-3xl p-6 space-y-5 max-w-2xl">
           <div>
-            <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
-              <Settings className="text-[#FF4D00]" size={18} /> Global App & Payment Settings
+            <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+              <Settings size={16} className="text-[#FF4D00]" /> Global App & Payment Settings
             </h3>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-400 mt-0.5">
               Changes saved here update immediately across all players' mobile apps and wallets!
             </p>
           </div>
@@ -799,23 +839,52 @@ export default function AdminPage() {
                 required
                 value={platformSettings.admin_upi}
                 onChange={(e) => setPlatformSettings({ ...platformSettings, admin_upi: e.target.value })}
-                placeholder="e.g. yourname@okaxis or yourname@icici"
+                placeholder="e.g. 8102584930@pthdfc"
                 className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white font-mono focus:border-[#FF4D00] outline-none"
               />
               <span className="text-[10px] text-slate-500 mt-0.5 block">Players see this UPI ID on the Add Money page to send payments.</span>
             </div>
 
-            {/* 2. Admin UPI QR Code URL */}
-            <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Admin QR Code Image URL (Optional)</label>
-              <input
-                type="url"
-                value={platformSettings.admin_qr_url}
-                onChange={(e) => setPlatformSettings({ ...platformSettings, admin_qr_url: e.target.value })}
-                placeholder="https://i.imgur.com/your-qr.png or leave empty to auto-generate from UPI"
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white font-mono focus:border-[#FF4D00] outline-none"
-              />
-              <span className="text-[10px] text-slate-500 mt-0.5 block">If left empty, a dynamic QR code is automatically generated from your UPI ID.</span>
+            {/* 2. Admin UPI QR Code (Direct Photo Upload from Gallery) */}
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold text-slate-300 block uppercase">Admin QR Code (Upload Image from Phone Gallery)</label>
+              
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="cursor-pointer px-4 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all">
+                  <span>📷 Choose QR Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleQrImageUpload}
+                  />
+                </label>
+
+                {platformSettings.admin_qr_url && (
+                  <button
+                    type="button"
+                    onClick={() => setPlatformSettings((prev) => ({ ...prev, admin_qr_url: "" }))}
+                    className="px-3 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-400 text-xs rounded-xl font-bold transition-all"
+                  >
+                    🗑️ Remove Photo (Use Auto-QR)
+                  </button>
+                )}
+              </div>
+
+              {platformSettings.admin_qr_url ? (
+                <div className="p-3 bg-[#0B0E14] border border-white/10 rounded-2xl inline-block mt-2">
+                  <span className="text-[10px] text-[#00E676] font-bold block mb-1">✓ Active QR Image Preview:</span>
+                  <img
+                    src={platformSettings.admin_qr_url}
+                    alt="Active QR Preview"
+                    className="max-h-48 max-w-[200px] object-contain rounded-lg border border-white/10"
+                  />
+                </div>
+              ) : (
+                <span className="text-[10px] text-slate-500 block">
+                  Agar photo upload nahi karenge, to aapke UPI ID ({platformSettings.admin_upi}) se automatic payment QR code generate ho jayega.
+                </span>
+              )}
             </div>
 
             {/* 3. WhatsApp Group Invite Link */}
@@ -881,7 +950,7 @@ export default function AdminPage() {
                   <th className="p-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
+              <tbody className="divide-y border-white/5">
                 {playersList.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="text-center py-8 text-slate-500">No players registered yet.</td>
@@ -901,20 +970,20 @@ export default function AdminPage() {
                         <td className="p-3 text-slate-300 font-mono text-[11px]">{p.email}</td>
                         <td className="p-3">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                            p.role === 'admin' ? 'bg-red-500/20 text-red-400' : 'bg-slate-500/20 text-slate-400'
+                            p.role === 'admin' ? 'bg-red-500/20 text-red-400' : 'bg-slate-800 text-slate-300'
                           }`}>
                             {p.role || 'player'}
                           </span>
                         </td>
-                        <td className="p-3 font-mono font-bold text-slate-200">₹{w?.deposit_balance || 0}</td>
-                        <td className="p-3 font-mono font-bold text-[#FFB800]">₹{w?.winning_balance || 0}</td>
-                        <td className="p-3 font-mono font-bold text-[#00E676]">₹{w?.bonus_balance || 0}</td>
+                        <td className="p-3 font-mono font-bold text-white">₹{Number(w?.deposit_balance || 0).toFixed(2)}</td>
+                        <td className="p-3 font-mono font-bold text-[#00E676]">₹{Number(w?.winning_balance || 0).toFixed(2)}</td>
+                        <td className="p-3 font-mono font-bold text-[#FFB800]">₹{Number(w?.bonus_balance || 0).toFixed(2)}</td>
                         <td className="p-3 text-right">
                           <button
                             onClick={() => handleOpenCoinModal(p)}
-                            className="px-3 py-1.5 bg-[#FF4D00]/20 hover:bg-[#FF4D00]/30 border border-[#FF4D00]/40 text-[#FF4D00] rounded-lg text-[10px] font-bold flex items-center gap-1 ml-auto"
+                            className="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1 ml-auto"
                           >
-                            <Coins size={12} /> Edit Coins
+                            <Coins size={12} className="text-[#FFB800]" /> Edit Coins
                           </button>
                         </td>
                       </tr>
@@ -927,209 +996,247 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* --- TAB 4: DEPOSITS --- */}
+      {/* --- TAB 4: UPI DEPOSITS --- */}
       {activeTab === 'deposits' && (
-        <div className="bg-[#151A23] border border-white/5 rounded-2xl overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[600px]">
-            <thead className="bg-[#0B0E14] text-slate-400 uppercase font-bold border-b border-white/5">
-              <tr>
-                <th className="p-3">Player</th>
-                <th className="p-3">Amount</th>
-                <th className="p-3">12-Digit UTR</th>
-                <th className="p-3">Time</th>
-                <th className="p-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-slate-300">
-              {deposits.length === 0 ? (
+        <div className="bg-[#151A23] border border-white/5 rounded-3xl p-6 space-y-4">
+          <div className="flex justify-between items-center">
+            <h3 className="text-sm font-black text-white uppercase tracking-wider">Pending UPI Deposit Approvals</h3>
+            <span className="text-xs text-[#FFB800] font-bold">{deposits.length} Requests</span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#0B0E14] text-slate-400 uppercase text-[10px] tracking-wider border-b border-white/5">
                 <tr>
-                  <td colSpan={5} className="p-6 text-center text-slate-500">No pending UPI deposits.</td>
+                  <th className="p-3">Player Info</th>
+                  <th className="p-3">Amount</th>
+                  <th className="p-3">UTR Number</th>
+                  <th className="p-3">Screenshot</th>
+                  <th className="p-3 text-right">Action</th>
                 </tr>
-              ) : (
-                deposits.map((dep) => (
-                  <tr key={dep.id}>
-                    <td className="p-3">
-                      <div className="font-bold text-white">{dep.profiles?.in_game_name || 'Player'}</div>
-                      <div className="text-[10px] text-slate-400 font-mono">UID: {dep.profiles?.free_fire_uid || 'N/A'}</div>
-                    </td>
-                    <td className="p-3 font-black text-white text-sm">₹{dep.amount}</td>
-                    <td className="p-3 font-mono font-bold text-[#FFB800] tracking-wider">{dep.utr_number}</td>
-                    <td className="p-3 text-[10px] text-slate-400">{new Date(dep.created_at).toLocaleTimeString()}</td>
-                    <td className="p-3 text-right space-x-2">
-                      <button
-                        onClick={() => handleDepositAction(dep, 'approve')}
-                        className="px-3 py-1 bg-green-500/20 hover:bg-green-500/30 text-green-400 rounded-lg text-[10px] font-bold"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        onClick={() => handleDepositAction(dep, 'reject')}
-                        className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-[10px] font-bold"
-                      >
-                        Reject
-                      </button>
-                    </td>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {deposits.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-8 text-slate-500">No pending deposits right now.</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  deposits.map((d) => (
+                    <tr key={d.id} className="hover:bg-white/[0.02]">
+                      <td className="p-3">
+                        <div className="font-bold text-white">{d.profiles?.in_game_name || 'Player'}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">UID: {d.profiles?.free_fire_uid || 'N/A'}</div>
+                      </td>
+                      <td className="p-3 font-mono font-black text-base text-[#00E676]">₹{d.amount}</td>
+                      <td className="p-3 font-mono text-xs font-bold text-slate-200 tracking-wider">{d.utr_number}</td>
+                      <td className="p-3">
+                        {d.screenshot_url ? (
+                          <a href={d.screenshot_url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#FF4D00] underline font-bold">
+                            View Proof
+                          </a>
+                        ) : (
+                          <span className="text-slate-500 text-[10px]">No Photo</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleDepositAction(d, 'approve')}
+                            className="p-1.5 bg-[#00E676] text-black rounded-lg hover:bg-[#00c868] transition-all"
+                            title="Approve & Credit Balance"
+                          >
+                            <Check size={14} />
+                          </button>
+                          <button
+                            onClick={() => handleDepositAction(d, 'reject')}
+                            className="p-1.5 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-all"
+                            title="Reject Fake Deposit"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* --- TAB 5: WITHDRAWALS --- */}
       {activeTab === 'withdrawals' && (
-        <div className="bg-[#151A23] border border-white/5 rounded-2xl overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[600px]">
-            <thead className="bg-[#0B0E14] text-slate-400 uppercase font-bold border-b border-white/5">
-              <tr>
-                <th className="p-3">Player</th>
-                <th className="p-3">Amount</th>
-                <th className="p-3">UPI ID</th>
-                <th className="p-3">VIP Priority</th>
-                <th className="p-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-slate-300">
-              {withdrawals.length === 0 ? (
+        <div className="bg-[#151A23] border border-white/5 rounded-3xl p-6 space-y-4">
+          <div className="flex justify-between items-center">
+            <h3 className="text-sm font-black text-white uppercase tracking-wider">Pending Withdrawal Requests</h3>
+            <span className="text-xs text-[#FF4D00] font-bold">{withdrawals.length} Pending Payouts</span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#0B0E14] text-slate-400 uppercase text-[10px] tracking-wider border-b border-white/5">
                 <tr>
-                  <td colSpan={5} className="p-6 text-center text-slate-500">No pending withdrawal requests.</td>
+                  <th className="p-3">Player</th>
+                  <th className="p-3">Amount</th>
+                  <th className="p-3">Destination UPI</th>
+                  <th className="p-3">VIP Priority</th>
+                  <th className="p-3 text-right">Action</th>
                 </tr>
-              ) : (
-                withdrawals.map((w) => (
-                  <tr key={w.id} className={w.is_vip_priority ? 'bg-[#FFB800]/5' : ''}>
-                    <td className="p-3">
-                      <div className="font-bold text-white">{w.profiles?.in_game_name || 'Player'}</div>
-                      <div className="text-[10px] text-slate-400 font-mono">UID: {w.profiles?.free_fire_uid || 'N/A'}</div>
-                    </td>
-                    <td className="p-3 font-black text-[#00E676] text-sm">₹{w.amount}</td>
-                    <td className="p-3 font-mono font-bold text-white">{w.upi_id}</td>
-                    <td className="p-3">
-                      {w.is_vip_priority ? (
-                        <span className="px-2 py-0.5 bg-[#FFB800]/20 text-[#FFB800] border border-[#FFB800]/40 rounded font-black text-[10px] uppercase">
-                          VIP Priority ⚡
-                        </span>
-                      ) : (
-                        <span className="text-slate-500 text-[10px]">Standard</span>
-                      )}
-                    </td>
-                    <td className="p-3 text-right space-x-2">
-                      <button
-                        onClick={() => handleWithdrawalAction(w, 'paid')}
-                        className="px-3 py-1 bg-green-500 hover:bg-green-600 text-black font-black rounded-lg text-[10px]"
-                      >
-                        Mark Paid
-                      </button>
-                      <button
-                        onClick={() => handleWithdrawalAction(w, 'reject')}
-                        className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-[10px] font-bold"
-                      >
-                        Reject & Refund
-                      </button>
-                    </td>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {withdrawals.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-8 text-slate-500">No pending withdrawals.</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  withdrawals.map((w) => (
+                    <tr key={w.id} className="hover:bg-white/[0.02]">
+                      <td className="p-3">
+                        <div className="font-bold text-white">{w.profiles?.in_game_name || 'Player'}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">UID: {w.profiles?.free_fire_uid || 'N/A'}</div>
+                      </td>
+                      <td className="p-3 font-mono font-black text-base text-[#FF4D00]">₹{w.amount}</td>
+                      <td className="p-3 font-mono text-xs text-[#00E676] font-bold">{w.upi_id}</td>
+                      <td className="p-3">
+                        {w.is_vip_priority ? (
+                          <span className="px-2 py-0.5 rounded bg-[#FFB800]/20 text-[#FFB800] text-[10px] font-black uppercase">
+                            ⚡ VIP Instant
+                          </span>
+                        ) : (
+                          <span className="text-slate-500 text-[10px]">Standard</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleWithdrawalAction(w, 'paid')}
+                            className="px-2.5 py-1 bg-[#00E676] text-black font-black text-[10px] uppercase rounded-lg hover:bg-[#00c868]"
+                          >
+                            Mark Paid
+                          </button>
+                          <button
+                            onClick={() => handleWithdrawalAction(w, 'reject')}
+                            className="p-1.5 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30"
+                            title="Reject & Refund Winning Cash"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      {/* --- TAB 6: BAN SYSTEM --- */}
+      {/* --- TAB 6: UID BLACKLIST --- */}
       {activeTab === 'bans' && (
-        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-6 space-y-4 max-w-lg">
-          <div className="flex items-center gap-2 text-red-400">
-            <ShieldX size={20} />
-            <h3 className="font-bold text-white text-sm uppercase">Permanent Free Fire UID Blacklist</h3>
+        <div className="bg-[#151A23] border border-white/5 rounded-3xl p-6 space-y-5 max-w-xl">
+          <div>
+            <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+              <ShieldX size={18} className="text-red-500" /> Free Fire UID Permanent Blacklist
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Banned UIDs cannot register for any tournaments, challenges, or rooms across Fire Arena.
+            </p>
           </div>
-          <p className="text-xs text-slate-400">
-            Blacklisting a UID permanently prevents anyone from creating an account or updating their profile with this Free Fire UID across the entire database.
-          </p>
 
-          <form onSubmit={handleBanSubmit} className="space-y-3">
+          <form onSubmit={handleBanUid} className="space-y-4">
             <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Free Fire UID to Ban</label>
+              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Free Fire UID to Blacklist</label>
               <input
                 type="text"
-                placeholder="e.g. 1892837482"
+                required
+                placeholder="e.g. 192847192"
                 value={banUid}
-                onChange={(e) => setBanUid(e.target.value)}
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono focus:border-red-500 outline-none"
+                onChange={(e) => setBanUid(e.target.value.replace(/\D/g, ''))}
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-4 py-3 text-sm text-white font-mono tracking-wider focus:border-red-500 outline-none"
               />
             </div>
+
             <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Ban Reason</label>
+              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Reason for Ban</label>
               <input
                 type="text"
+                required
                 value={banReason}
                 onChange={(e) => setBanReason(e.target.value)}
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-red-500 outline-none"
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-4 py-3 text-xs text-white focus:border-red-500 outline-none"
               />
             </div>
+
             <button
               type="submit"
-              className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase rounded-xl transition-all shadow-lg shadow-red-600/30"
+              className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-red-600/30"
             >
-              Permanently Blacklist UID
+              Blacklist UID Permanently
             </button>
           </form>
         </div>
       )}
 
-      {/* --- MODAL 1: Create / Edit Tournament Modal --- */}
+      {/* --- MODAL: CREATE / EDIT TOURNAMENT --- */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 overflow-y-auto">
-          <form onSubmit={handleSaveTourney} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl my-8">
-            <div className="flex justify-between items-center border-b border-white/10 pb-3">
-              <h3 className="font-black text-white text-base uppercase flex items-center gap-2">
-                <Trophy className="text-[#FF4D00]" size={18} /> {editingTourneyId ? '✏️ Edit Tournament' : '+ Create New Tournament'}
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-lg w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                {editingTourneyId ? '✏️ Edit Tournament' : '🏆 Create New Tournament'}
               </h3>
-              <button type="button" onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-white">
                 <X size={18} />
               </button>
             </div>
 
-            <div className="space-y-3">
+            <form onSubmit={handleSaveTourney} className="space-y-3">
               <div>
                 <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Tournament Title</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Bermuda Squad Championship #105"
+                  placeholder="e.g. Bermuda Sunday Showdown #4"
                   value={tourneyForm.title}
                   onChange={(e) => setTourneyForm({ ...tourneyForm, title: e.target.value })}
-                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#FF4D00] outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Map Name</label>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Map</label>
                   <select
                     value={tourneyForm.map_name}
                     onChange={(e) => setTourneyForm({ ...tourneyForm, map_name: e.target.value })}
-                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none"
                   >
-                    {['Bermuda', 'Kalahari', 'Purgatory', 'Alpine', 'Nexterra'].map((m) => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
+                    <option value="Bermuda">Bermuda</option>
+                    <option value="Purgatory">Purgatory</option>
+                    <option value="Kalahari">Kalahari</option>
+                    <option value="Alpine">Alpine</option>
+                    <option value="NexTerra">NexTerra</option>
                   </select>
                 </div>
+
                 <div>
                   <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Game Mode</label>
                   <select
                     value={tourneyForm.game_mode}
                     onChange={(e) => setTourneyForm({ ...tourneyForm, game_mode: e.target.value })}
-                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none"
                   >
-                    {['Solo', 'Duo', 'Squad', 'Clash Squad 1v1', 'Clash Squad 4v4', 'Lone Wolf'].map((mode) => (
-                      <option key={mode} value={mode}>{mode}</option>
-                    ))}
+                    <option value="Solo">Solo</option>
+                    <option value="Duo">Duo</option>
+                    <option value="Squad">Squad</option>
+                    <option value="Clash Squad 4v4">Clash Squad 4v4</option>
                   </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Entry Fee (₹)</label>
                   <input
@@ -1138,7 +1245,7 @@ export default function AdminPage() {
                     required
                     value={tourneyForm.entry_fee}
                     onChange={(e) => setTourneyForm({ ...tourneyForm, entry_fee: e.target.value })}
-                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono outline-none"
                   />
                 </div>
                 <div>
@@ -1149,7 +1256,7 @@ export default function AdminPage() {
                     required
                     value={tourneyForm.prize_pool}
                     onChange={(e) => setTourneyForm({ ...tourneyForm, prize_pool: e.target.value })}
-                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-[#FFB800] font-mono font-bold outline-none"
                   />
                 </div>
                 <div>
@@ -1160,14 +1267,14 @@ export default function AdminPage() {
                     required
                     value={tourneyForm.per_kill_reward}
                     onChange={(e) => setTourneyForm({ ...tourneyForm, per_kill_reward: e.target.value })}
-                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-[#00E676] font-mono font-bold outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Max Slots</label>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Total Slots</label>
                   <input
                     type="number"
                     min="2"
@@ -1175,19 +1282,29 @@ export default function AdminPage() {
                     required
                     value={tourneyForm.max_slots}
                     onChange={(e) => setTourneyForm({ ...tourneyForm, max_slots: e.target.value })}
-                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono outline-none"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Match Date & Time</label>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Match Start Time</label>
                   <input
                     type="datetime-local"
                     required
                     value={tourneyForm.match_time}
                     onChange={(e) => setTourneyForm({ ...tourneyForm, match_time: e.target.value })}
-                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Rules & Guidelines</label>
+                <textarea
+                  rows={2}
+                  value={tourneyForm.rules}
+                  onChange={(e) => setTourneyForm({ ...tourneyForm, rules: e.target.value })}
+                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                />
               </div>
 
               <div className="flex items-center gap-2 pt-1">
@@ -1196,205 +1313,209 @@ export default function AdminPage() {
                   id="vip_only"
                   checked={tourneyForm.is_vip_only}
                   onChange={(e) => setTourneyForm({ ...tourneyForm, is_vip_only: e.target.checked })}
-                  className="rounded border-white/20 bg-[#0B0E14] text-[#FF4D00]"
+                  className="w-4 h-4 rounded text-[#FF4D00] bg-[#0B0E14] border-white/10"
                 />
-                <label htmlFor="vip_only" className="text-xs text-slate-300 font-bold">VIP Only Tournament (Requires Golden Pass)</label>
+                <label htmlFor="vip_only" className="text-xs text-slate-300 font-bold cursor-pointer">
+                  VIP Members Only Tournament
+                </label>
               </div>
-            </div>
 
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="w-1/3 py-2.5 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={creating}
-                className="w-2/3 py-2.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black rounded-xl text-xs font-black uppercase tracking-wider disabled:opacity-50"
-              >
-                {creating ? 'Saving...' : editingTourneyId ? 'Update Tournament' : 'Publish Tournament Live'}
-              </button>
-            </div>
-          </form>
+              <div className="flex gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="w-1/3 py-2.5 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="w-2/3 py-2.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50"
+                >
+                  {creating ? 'Saving...' : editingTourneyId ? 'Update Tournament' : 'Publish Tournament'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* --- MODAL 2: EDIT PLAYER COINS / PENALTY --- */}
+      {/* --- MODAL: EDIT PLAYER COINS / BALANCE --- */}
       {showCoinModal && selectedPlayer && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveCoins} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-md w-full space-y-4">
             <div className="flex justify-between items-center">
               <div>
-                <h3 className="text-sm font-black text-white uppercase flex items-center gap-1.5">
-                  <Coins className="text-[#FFB800]" size={16} /> Edit Player Coins
+                <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <Coins size={16} className="text-[#FFB800]" /> Edit Player Coins
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">{selectedPlayer.in_game_name || selectedPlayer.email}</p>
+                <span className="text-xs text-slate-400">{selectedPlayer.in_game_name || selectedPlayer.email}</span>
               </div>
-              <button type="button" onClick={() => setShowCoinModal(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setShowCoinModal(false)} className="text-slate-400 hover:text-white">
                 <X size={18} />
               </button>
             </div>
 
-            <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Deposit Cash (₹)</label>
-              <input
-                type="number"
-                min="0"
-                required
-                value={coinForm.deposit_balance}
-                onChange={(e) => setCoinForm({ ...coinForm, deposit_balance: e.target.value })}
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono"
-              />
-            </div>
+            <form onSubmit={handleSaveCoins} className="space-y-3">
+              <div>
+                <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Deposit Cash (₹)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={coinForm.deposit_balance}
+                  onChange={(e) => setCoinForm({ ...coinForm, deposit_balance: e.target.value })}
+                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono outline-none"
+                />
+              </div>
 
-            <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Winning Cash (₹)</label>
-              <input
-                type="number"
-                min="0"
-                required
-                value={coinForm.winning_balance}
-                onChange={(e) => setCoinForm({ ...coinForm, winning_balance: e.target.value })}
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono"
-              />
-            </div>
+              <div>
+                <label className="text-[10px] font-bold text-[#00E676] block mb-1 uppercase">Winning Cash (₹) - Withdrawable</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={coinForm.winning_balance}
+                  onChange={(e) => setCoinForm({ ...coinForm, winning_balance: e.target.value })}
+                  className="w-full bg-[#0B0E14] border border-[#00E676]/30 rounded-xl px-3 py-2 text-xs text-[#00E676] font-mono font-bold outline-none"
+                />
+              </div>
 
-            <div>
-              <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Bonus Cash (₹)</label>
-              <input
-                type="number"
-                min="0"
-                required
-                value={coinForm.bonus_balance}
-                onChange={(e) => setCoinForm({ ...coinForm, bonus_balance: e.target.value })}
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono"
-              />
-            </div>
+              <div>
+                <label className="text-[10px] font-bold text-[#FFB800] block mb-1 uppercase">Bonus Cash (₹) - Match Only</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={coinForm.bonus_balance}
+                  onChange={(e) => setCoinForm({ ...coinForm, bonus_balance: e.target.value })}
+                  className="w-full bg-[#0B0E14] border border-[#FFB800]/30 rounded-xl px-3 py-2 text-xs text-[#FFB800] font-mono font-bold outline-none"
+                />
+              </div>
 
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowCoinModal(false)}
-                className="w-1/2 py-2.5 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={updatingCoins}
-                className="w-1/2 py-2.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase rounded-xl transition-all disabled:opacity-50"
-              >
-                {updatingCoins ? 'Saving...' : 'Update Balance'}
-              </button>
-            </div>
-          </form>
+              <div className="flex gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowCoinModal(false)}
+                  className="w-1/3 py-2.5 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingCoins}
+                  className="w-2/3 py-2.5 bg-[#00E676] hover:bg-[#00c868] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#00E676]/25 disabled:opacity-50"
+                >
+                  {updatingCoins ? 'Updating...' : 'Save Wallet Balance'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* --- MODAL 3: Update Room Credentials Modal --- */}
+      {/* --- MODAL: ROOM CREDENTIALS & STREAM --- */}
       {selectedTourney && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <form onSubmit={handleUpdateRoom} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-md w-full space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="font-black text-white text-sm uppercase">Update Room: {selectedTourney.title}</h3>
-              <button type="button" onClick={() => setSelectedTourney(null)} className="text-slate-400 hover:text-white">
-                <X size={16} />
+              <div>
+                <h3 className="text-sm font-black text-white uppercase tracking-wider">Broadcast Room Credentials</h3>
+                <span className="text-xs text-slate-400">{selectedTourney.title}</span>
+              </div>
+              <button onClick={() => setSelectedTourney(null)} className="text-slate-400 hover:text-white">
+                <X size={18} />
               </button>
             </div>
-            <div className="space-y-3">
+
+            <form onSubmit={handleUpdateRoom} className="space-y-3">
               <div>
                 <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Custom Room ID</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. 7483921"
+                  placeholder="e.g. 7489201"
                   value={roomId}
                   onChange={(e) => setRoomId(e.target.value)}
-                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono outline-none"
                 />
               </div>
+
               <div>
-                <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Room Password</label>
+                <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Custom Room Password</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. 1234"
                   value={roomPassword}
                   onChange={(e) => setRoomPassword(e.target.value)}
-                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono outline-none"
                 />
               </div>
+
               <div>
-                <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">YouTube Live Embed URL (Optional)</label>
+                <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">YouTube Live Stream URL (Optional)</label>
                 <input
                   type="url"
-                  placeholder="e.g. https://www.youtube.com/embed/..."
+                  placeholder="https://youtube.com/live/..."
                   value={streamUrl}
                   onChange={(e) => setStreamUrl(e.target.value)}
-                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#FF4D00]"
+                  className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-mono outline-none"
                 />
               </div>
-              <div className="flex gap-2">
+
+              <div className="flex gap-2 pt-3">
                 <button
                   type="button"
                   onClick={() => setSelectedTourney(null)}
-                  className="w-1/2 py-2 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold"
+                  className="w-1/3 py-2.5 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="w-1/2 py-2 bg-[#00E676] hover:bg-green-400 text-black font-black text-xs uppercase rounded-xl transition-all"
+                  className="w-2/3 py-2.5 bg-[#00E676] hover:bg-[#00c868] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#00E676]/25"
                 >
-                  Broadcast Live
+                  Release to Players Now
                 </button>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* --- MODAL 4: Declare Results & Distribute Winnings Modal --- */}
+      {/* --- MODAL: DECLARE RESULTS & DISTRIBUTE WINNINGS --- */}
       {showDeclareModal && selectedTourneyForResults && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-2xl w-full space-y-4 shadow-2xl my-8">
-            <div className="flex justify-between items-center border-b border-white/10 pb-3">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-3xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center">
               <div>
-                <h3 className="font-black text-white text-base uppercase flex items-center gap-2">
-                  <Award className="text-[#FFB800]" size={18} /> Declare Results: {selectedTourneyForResults.title}
+                <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                  <Trophy size={16} className="text-[#FFB800]" /> Declare Match Results & Distribute Winnings
                 </h3>
-                <span className="text-[11px] text-slate-400">
-                  Per Kill: ₹{selectedTourneyForResults.per_kill_reward} | Total Prize: ₹{selectedTourneyForResults.prize_pool}
-                </span>
+                <span className="text-xs text-slate-400">{selectedTourneyForResults.title} • Prize Pool: ₹{selectedTourneyForResults.prize_pool}</span>
               </div>
-              <button type="button" onClick={() => setShowDeclareModal(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setShowDeclareModal(false)} className="text-slate-400 hover:text-white">
                 <X size={18} />
               </button>
             </div>
 
             {registrations.length === 0 ? (
-              <div className="text-center py-8 text-slate-400 text-xs">
-                No players have registered for this tournament yet.
-              </div>
+              <div className="text-center py-8 text-slate-500 text-xs">No registered players joined this match.</div>
             ) : (
               <div className="space-y-4">
-                <p className="text-xs text-slate-300">
-                  Enter final Kills and Placement Rank for each player. Winnings are automatically calculated and will be directly credited to each player's <strong className="text-[#00E676]">Winning Cash</strong>.
+                <p className="text-xs text-slate-400">
+                  Enter placement rank and kills for each player. Winnings are automatically calculated based on rank percentage and kill rewards, and will be credited to their <strong>Winning Cash</strong> wallet.
                 </p>
 
-                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                <div className="divide-y divide-white/5 max-h-[50vh] overflow-y-auto pr-1">
                   {registrations.map((reg) => {
-                    const currentData = resultsData[reg.id] || { kills: 0, rank: 1, winnings: 0 };
+                    const currentData = resultsData[reg.id] || { kills: 0, rank: 99, winnings: 0 };
                     return (
-                      <div key={reg.id} className="bg-[#0B0E14] p-3 rounded-xl border border-white/5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div key={reg.id} className="py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                         <div>
-                          <div className="font-bold text-white flex items-center gap-1.5">
-                            {reg.profiles?.in_game_name || 'Player'}
-                            {reg.slot_number && <span className="text-[10px] text-slate-400 font-mono">Slot #{reg.slot_number}</span>}
-                          </div>
+                          <div className="font-bold text-white">{reg.profiles?.in_game_name || 'Player'}</div>
                           <div className="text-[10px] text-slate-400 font-mono">UID: {reg.profiles?.free_fire_uid || 'N/A'}</div>
                         </div>
 
@@ -1404,6 +1525,7 @@ export default function AdminPage() {
                             <input
                               type="number"
                               min="1"
+                              max="100"
                               value={currentData.rank}
                               onChange={(e) => handleResultChange(reg.id, 'rank', Number(e.target.value))}
                               className="w-14 bg-[#151A23] border border-white/10 rounded-lg px-2 py-1 text-center text-xs text-white"
