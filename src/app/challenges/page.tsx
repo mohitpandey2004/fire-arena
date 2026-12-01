@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Swords, Crown, Shield, Gift, Plus, Check, AlertCircle } from 'lucide-react';
+import { Swords, Crown, Shield, Gift, Plus, Check, Clock, Sparkles } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export default function ChallengesPage() {
@@ -11,9 +11,12 @@ export default function ChallengesPage() {
   const [profile, setProfile] = useState<any>(null);
   const [wallet, setWallet] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [hasSpunToday, setHasSpunToday] = useState(false);
+
+  // Spin Wheel & 24h Cooldown State
   const [spinning, setSpinning] = useState(false);
   const [spinReward, setSpinReward] = useState<string | null>(null);
+  const [cooldownEnd, setCooldownEnd] = useState<number | null>(null);
+  const [timeLeft, setTimeLeft] = useState<string | null>(null);
 
   // New PvP Modal
   const [showCreatePvp, setShowCreatePvp] = useState(false);
@@ -22,42 +25,166 @@ export default function ChallengesPage() {
   const [creatingPvp, setCreatingPvp] = useState(false);
 
   const loadData = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) {
-      const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-      if (prof) setProfile(prof);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+        if (prof) setProfile(prof);
 
-      const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
-      if (wall) setWallet(wall);
+        const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
+        if (wall) setWallet(wall);
 
-      // Check daily spin
-      const today = new Date().toISOString().split('T')[0];
-      const { data: spin } = await supabase
-        .from('daily_spins')
-        .select('id')
-        .eq('user_id', session.user.id)
-        .eq('spin_date', today)
-        .maybeSingle();
-      if (spin) setHasSpunToday(true);
+        // Check 24-hour exact spin cooldown
+        const { data: lastSpin } = await supabase
+          .from('daily_spins')
+          .select('created_at')
+          .eq('user_id', session.user.id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (lastSpin?.created_at) {
+          const lastSpinTime = new Date(lastSpin.created_at).getTime();
+          const nextAvailableTime = lastSpinTime + (24 * 60 * 60 * 1000); // exactly 24 hours
+          if (Date.now() < nextAvailableTime) {
+            setCooldownEnd(nextAvailableTime);
+          } else {
+            setCooldownEnd(null);
+            setTimeLeft(null);
+          }
+        }
+      }
+
+      const { data: pvps } = await supabase
+        .from('pvp_challenges')
+        .select('*, challenger:profiles!challenger_id(in_game_name, free_fire_uid)')
+        .order('created_at', { ascending: false });
+      if (pvps) setPvpList(pvps);
+
+      const { data: gList } = await supabase.from('guilds').select('*').order('total_trophies', { ascending: false });
+      if (gList) setGuilds(gList);
+    } catch (err) {
+      console.error('Error loading challenges data:', err);
+    } finally {
+      setLoading(false);
     }
-
-    const { data: pvps } = await supabase
-      .from('pvp_challenges')
-      .select('*, challenger:profiles!challenger_id(in_game_name, free_fire_uid)')
-      .order('created_at', { ascending: false });
-    if (pvps) setPvpList(pvps);
-
-    const { data: gList } = await supabase.from('guilds').select('*').order('total_trophies', { ascending: false });
-    if (gList) setGuilds(gList);
-
-    setLoading(false);
   };
 
   useEffect(() => {
     loadData();
   }, []);
 
-  // --- 1. Create PvP Challenge with Escrow Deduction ---
+  // Live 1-second ticker for 24h countdown
+  useEffect(() => {
+    if (!cooldownEnd) {
+      setTimeLeft(null);
+      return;
+    }
+
+    const updateTimer = () => {
+      const now = Date.now();
+      const diff = cooldownEnd - now;
+
+      if (diff <= 0) {
+        setCooldownEnd(null);
+        setTimeLeft(null);
+        return;
+      }
+
+      const hours = Math.floor(diff / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+      setTimeLeft(
+        `${hours.toString().padStart(2, '0')}h ${minutes.toString().padStart(2, '0')}m ${seconds.toString().padStart(2, '0')}s`
+      );
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
+  }, [cooldownEnd]);
+
+  // --- 1. Daily Spin with Auto-Credit to Bonus Balance & 24h Lock ---
+  const handleSpinWheel = async () => {
+    if (cooldownEnd && Date.now() < cooldownEnd) {
+      alert(`Please wait! Next spin is available in ${timeLeft || 'a few hours'}.`);
+      return;
+    }
+    if (spinning) return;
+
+    setSpinning(true);
+    setSpinReward(null);
+
+    setTimeout(async () => {
+      const rewards = [1, 2, 3, 5];
+      const wonAmount = rewards[Math.floor(Math.random() * rewards.length)];
+
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) {
+          alert('Please login first to claim spin rewards.');
+          setSpinning(false);
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+
+        // 1. Record spin in daily_spins
+        const { error: spinErr } = await supabase.from('daily_spins').insert({
+          user_id: session.user.id,
+          reward_type: 'bonus_cash',
+          reward_amount: wonAmount,
+          spin_date: nowIso.split('T')[0],
+          created_at: nowIso,
+        });
+
+        if (spinErr) throw spinErr;
+
+        // 2. Automatically credit Bonus Cash in user wallet
+        const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
+        const currentBonus = Number(wall?.bonus_balance) || 0;
+        const newBonus = currentBonus + wonAmount;
+
+        const { error: wallErr } = await supabase
+          .from('wallets')
+          .update({ bonus_balance: newBonus })
+          .eq('user_id', session.user.id);
+
+        if (wallErr) throw wallErr;
+
+        // 3. Log into transactions history
+        await supabase.from('transactions').insert({
+          user_id: session.user.id,
+          type: 'spin_reward',
+          wallet_type: 'bonus',
+          amount: wonAmount,
+          status: 'completed',
+          description: `Daily Lucky Spin Bonus Cash: ₹${wonAmount} (Only usable for Match entry)`,
+        });
+
+        // Set local 24h cooldown timer
+        const nextTime = Date.now() + (24 * 60 * 60 * 1000);
+        setCooldownEnd(nextTime);
+
+        confetti({
+          particleCount: 100,
+          spread: 70,
+          origin: { y: 0.6 }
+        });
+
+        setSpinReward(`🎉 You won ₹${wonAmount} Bonus Cash! Credited to your wallet (Usable in Matches).`);
+        await loadData();
+      } catch (err: any) {
+        console.error('Spin error:', err);
+        alert(err.message || 'Spin failed. Please try again.');
+      } finally {
+        setSpinning(false);
+      }
+    }, 2500);
+  };
+
+  // --- 2. Create PvP Challenge with Escrow Deduction ---
   const handleCreatePvp = async (e: React.FormEvent) => {
     e.preventDefault();
     const entry = Number(pvpEntry);
@@ -80,7 +207,6 @@ export default function ChallengesPage() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Not authenticated');
 
-      // 1. Deduct entry fee from wallet (deposit first, then winning)
       let newDep = depBal;
       let newWin = winBal;
       if (newDep >= entry) {
@@ -98,10 +224,9 @@ export default function ChallengesPage() {
       if (wallErr) throw wallErr;
 
       const totalPot = entry * 2;
-      const winnerPayout = totalPot * 0.90; // 90%
-      const platformFee = totalPot * 0.10;  // 10%
+      const winnerPayout = totalPot * 0.90;
+      const platformFee = totalPot * 0.10;
 
-      // 2. Insert challenge
       const { data: newPvp, error: pvpErr } = await supabase.from('pvp_challenges').insert({
         challenger_id: session.user.id,
         game_mode: pvpMode,
@@ -114,7 +239,6 @@ export default function ChallengesPage() {
 
       if (pvpErr) throw pvpErr;
 
-      // 3. Log escrow transaction
       await supabase.from('transactions').insert({
         user_id: session.user.id,
         type: 'pvp_entry',
@@ -135,7 +259,7 @@ export default function ChallengesPage() {
     }
   };
 
-  // --- 2. Accept PvP Challenge & Deduct Entry Fee ---
+  // --- 3. Accept PvP Challenge & Deduct Entry Fee ---
   const handleAcceptPvp = async (pvp: any) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -165,12 +289,10 @@ export default function ChallengesPage() {
       }
 
       const confirmAccept = confirm(
-        `Accept 1v1 PvP Challenge for ₹${fee}?
-Winner receives ₹${pvp.winner_payout} (90% payout)!`
+        `Accept 1v1 PvP Challenge for ₹${fee}?\nWinner receives ₹${pvp.winner_payout} (90% payout)!`
       );
       if (!confirmAccept) return;
 
-      // Deduct entry fee
       let newDep = depBal;
       let newWin = winBal;
       if (newDep >= fee) {
@@ -187,7 +309,6 @@ Winner receives ₹${pvp.winner_payout} (90% payout)!`
         .eq('user_id', session.user.id);
       if (wallErr) throw wallErr;
 
-      // Log transaction
       await supabase.from('transactions').insert({
         user_id: session.user.id,
         type: 'pvp_entry',
@@ -198,7 +319,6 @@ Winner receives ₹${pvp.winner_payout} (90% payout)!`
         reference_id: pvp.id,
       });
 
-      // Update challenge status
       const { error: pvpErr } = await supabase
         .from('pvp_challenges')
         .update({
@@ -217,43 +337,6 @@ Winner receives ₹${pvp.winner_payout} (90% payout)!`
     }
   };
 
-  // --- 3. Daily Spin the Wheel ---
-  const handleSpinWheel = async () => {
-    if (hasSpunToday || spinning) return;
-    setSpinning(true);
-
-    setTimeout(async () => {
-      const rewards = [1, 2, 3, 5];
-      const wonAmount = rewards[Math.floor(Math.random() * rewards.length)];
-
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        await supabase.from('daily_spins').insert({
-          user_id: session?.user.id,
-          reward_type: 'bonus_cash',
-          reward_amount: wonAmount,
-        });
-
-        // Credit bonus cash to wallet
-        const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session?.user.id).single();
-        if (wall) {
-          await supabase.from('wallets').update({
-            bonus_balance: Number(wall.bonus_balance) + wonAmount
-          }).eq('user_id', session?.user.id);
-        }
-
-        confetti();
-        setSpinReward(`You won ₹${wonAmount} Bonus Cash!`);
-        setHasSpunToday(true);
-        loadData();
-      } catch (err: any) {
-        alert(err.message || 'Spin failed');
-      } finally {
-        setSpinning(false);
-      }
-    }, 2000);
-  };
-
   // --- 4. Buy VIP Pass with Real Wallet Deduction ---
   const handleBuyVip = async (tier: 'gold' | 'pro', cost: number) => {
     try {
@@ -263,7 +346,6 @@ Winner receives ₹${pvp.winner_payout} (90% payout)!`
         return;
       }
 
-      // Check user wallet
       const depBal = Number(wallet?.deposit_balance) || 0;
       const winBal = Number(wallet?.winning_balance) || 0;
       const totalAvail = depBal + winBal;
@@ -278,7 +360,6 @@ Winner receives ₹${pvp.winner_payout} (90% payout)!`
       const confirmBuy = confirm(`Confirm purchase of VIP ${tier.toUpperCase()} Pass for ₹${cost}? Funds will be deducted from your wallet.`);
       if (!confirmBuy) return;
 
-      // Deduct cost: deposit first, then winning
       let newDep = depBal;
       let newWin = winBal;
       if (newDep >= cost) {
@@ -295,7 +376,6 @@ Winner receives ₹${pvp.winner_payout} (90% payout)!`
         .eq('user_id', session.user.id);
       if (wallErr) throw wallErr;
 
-      // Log transaction
       await supabase.from('transactions').insert({
         user_id: session.user.id,
         type: 'vip_purchase',
@@ -305,7 +385,6 @@ Winner receives ₹${pvp.winner_payout} (90% payout)!`
         description: `Purchased VIP ${tier.toUpperCase()} Pass (30 Days)`,
       });
 
-      // Update profile VIP status
       const expires = new Date();
       expires.setDate(expires.getDate() + 30);
 
@@ -545,33 +624,66 @@ Winner receives ₹${pvp.winner_payout} (90% payout)!`
         </div>
       )}
 
-      {/* --- TAB 4: Daily Spin Wheel --- */}
+      {/* --- TAB 4: Daily Spin Wheel with Live 24h Countdown --- */}
       {activeTab === 'spin' && (
         <div className="bg-[#151A23] border border-white/10 rounded-3xl p-8 max-w-sm mx-auto text-center space-y-6 shadow-2xl">
-          <Gift className="text-[#FFB800] mx-auto" size={48} />
-          <div>
-            <h3 className="text-lg font-black text-white uppercase">Daily Lucky Spin</h3>
-            <p className="text-xs text-slate-400 mt-1">Spin once every 24 hours to win ₹1 to ₹5 Bonus Cash!</p>
+          <div className="relative inline-block">
+            <Gift className="text-[#FFB800] mx-auto animate-bounce" size={48} />
+            <Sparkles className="text-[#00E676] absolute -top-1 -right-2" size={20} />
           </div>
-
-          <div className="p-6 bg-[#0B0E14] rounded-full w-48 h-48 mx-auto flex items-center justify-center border-4 border-[#FF4D00] shadow-inner relative">
-            <span className={`text-2xl font-black text-white ${spinning ? 'animate-spin' : ''}`}>
-              {spinning ? '🎰' : '🎁'}
+          <div>
+            <h3 className="text-lg font-black text-white uppercase tracking-wider">Daily Lucky Spin</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Win <strong className="text-[#FFB800]">₹1 to ₹5 Bonus Cash</strong> every 24 hours!
+            </p>
+            <span className="text-[10px] text-slate-500 mt-0.5 block">
+              Bonus Cash is directly added to your wallet for entering matches.
             </span>
           </div>
 
+          {/* Wheel Graphic */}
+          <div className="p-6 bg-[#0B0E14] rounded-full w-48 h-48 mx-auto flex flex-col items-center justify-center border-4 border-[#FF4D00] shadow-inner relative overflow-hidden">
+            <span className={`text-3xl transition-transform duration-700 ${spinning ? 'animate-spin scale-125' : ''}`}>
+              {spinning ? '🎰' : '🎡'}
+            </span>
+            <div className="mt-2 text-[10px] font-black text-[#FFB800] uppercase tracking-wider">
+              {spinning ? 'Spinning...' : '₹1 • ₹2 • ₹3 • ₹5'}
+            </div>
+          </div>
+
+          {/* Reward Alert */}
           {spinReward && (
-            <div className="p-3 bg-green-500/10 border border-green-500/30 text-green-400 text-xs font-bold rounded-xl">
+            <div className="p-3 bg-green-500/10 border border-green-500/30 text-green-400 text-xs font-bold rounded-xl animate-pulse">
               {spinReward}
             </div>
           )}
 
+          {/* Countdown Display if on Cooldown */}
+          {timeLeft && (
+            <div className="p-3 bg-[#FF4D00]/10 border border-[#FF4D00]/30 rounded-xl flex items-center justify-center gap-2">
+              <Clock size={16} className="text-[#FF4D00] animate-spin" />
+              <div className="text-left">
+                <span className="text-[10px] text-slate-400 block uppercase font-bold">Next Spin Unlocks In</span>
+                <span className="text-sm font-black text-[#FF4D00] tracking-wider">{timeLeft}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Spin Button */}
           <button
             onClick={handleSpinWheel}
-            disabled={hasSpunToday || spinning}
-            className="w-full py-3.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50"
+            disabled={Boolean(timeLeft) || spinning}
+            className={`w-full py-3.5 font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg ${
+              Boolean(timeLeft) || spinning
+                ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-white/5'
+                : 'bg-[#FF4D00] hover:bg-[#FF5500] text-black shadow-[#FF4D00]/25 hover:scale-[1.02]'
+            }`}
           >
-            {hasSpunToday ? 'Come Back Tomorrow' : spinning ? 'Spinning...' : 'Spin the Wheel Now'}
+            {spinning
+              ? 'Checking Your Luck...'
+              : timeLeft
+              ? `Locked (${timeLeft})`
+              : 'Spin the Wheel Now'}
           </button>
         </div>
       )}
