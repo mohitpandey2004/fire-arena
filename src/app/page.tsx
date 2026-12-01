@@ -86,7 +86,12 @@ export default function HomePage() {
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [recentWinners, setRecentWinners] = useState<any[]>([]);
   const [tickerText, setTickerText] = useState<string>('');
-  const [whatsappUrl, setWhatsappUrl] = useState<string>('https://wa.me/919999999999?text=Hello%20Fire%20Arena%20Support');
+  
+  // Real WhatsApp Group link by default
+  const [whatsappUrl, setWhatsappUrl] = useState<string>(
+    'https://chat.whatsapp.com/EjRnyCFsUYyJIgJtE7LWuv?s=cl&p=a&iam=2'
+  );
+  
   const [selectedMode, setSelectedMode] = useState('All');
   const [loading, setLoading] = useState(true);
 
@@ -94,7 +99,7 @@ export default function HomePage() {
     async function loadHomeData() {
       setLoading(true);
 
-      // 1. Fetch dynamic platform settings (Admin-controlled Marquee Ticker & WhatsApp Link)
+      // Fetch dynamic platform settings (Marquee Ticker & WhatsApp Group Link)
       try {
         const { data: settings } = await supabase
           .from('platform_settings')
@@ -104,13 +109,23 @@ export default function HomePage() {
 
         if (settings) {
           if (settings.ticker_text) setTickerText(settings.ticker_text);
-          if (settings.whatsapp_support_url) setWhatsappUrl(settings.whatsapp_support_url);
+          
+          // Check all possible database column names for WhatsApp
+          const groupLink =
+            settings.whatsapp_group_url ||
+            settings.whatsapp_support_url ||
+            settings.whatsapp_url ||
+            settings.whatsapp_link;
+
+          if (groupLink) {
+            setWhatsappUrl(groupLink);
+          }
         }
       } catch (err) {
         console.error('Settings load error:', err);
       }
 
-      // 2. Fetch tournaments
+      // Fetch tournaments
       const { data: tourneys } = await supabase
         .from('tournaments')
         .select('*')
@@ -118,7 +133,7 @@ export default function HomePage() {
         .order('match_time', { ascending: true });
       if (tourneys) setTournaments(tourneys);
 
-      // 3. Fetch recent winners from transactions
+      // Fetch recent winners from transactions
       const { data: winners } = await supabase
         .from('transactions')
         .select('*, profiles(in_game_name)')
@@ -203,7 +218,7 @@ export default function HomePage() {
         ))}
       </div>
 
-      {/* 4. Tournament Grid (From Supabase with Live Red-Warning Countdown) */}
+      {/* 4. Tournament Grid */}
       {loading ? (
         <div className="text-center py-12 text-slate-400 text-sm">Loading Live Esports Tournaments...</div>
       ) : filteredTournaments.length === 0 ? (
@@ -285,7 +300,7 @@ export default function HomePage() {
         target="_blank"
         rel="noopener noreferrer"
         className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-30 w-12 h-12 rounded-full bg-[#25D366] text-black flex items-center justify-center shadow-xl shadow-[#25D366]/40 hover:scale-110 active:scale-95 transition-all"
-        title="Join WhatsApp Community"
+        title="Join Official WhatsApp Group"
       >
         <MessageCircle size={26} className="fill-black text-[#25D366]" />
       </a>
