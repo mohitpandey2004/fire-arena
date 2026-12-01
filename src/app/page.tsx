@@ -4,305 +4,250 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import { Flame, Users, Clock, ChevronRight, MessageCircle } from 'lucide-react';
 
-// Safe date/time parser for ISO timestamps and "HH:mm" formats
-function parseMatchTimestamp(matchTimeStr: string): number {
-  if (!matchTimeStr) return Date.now();
-  const parsed = new Date(matchTimeStr).getTime();
-  if (!isNaN(parsed) && parsed > 0) return parsed;
-
-  if (matchTimeStr.includes(':')) {
-    const [hours, minutes] = matchTimeStr.split(':');
-    const today = new Date();
-    today.setHours(parseInt(hours, 10) || 0, parseInt(minutes, 10) || 0, 0, 0);
-    return today.getTime();
-  }
-  return Date.now();
-}
-
-// Live Tournament Countdown (Turns RED & Pulses under 30 minutes)
-function TournamentCountdown({ matchTime }: { matchTime: string }) {
-  const [timeLeft, setTimeLeft] = useState<{
-    days: number;
-    hours: number;
-    minutes: number;
-    seconds: number;
-    isUrgent: boolean;
-    isLive: boolean;
-  }>({ days: 0, hours: 0, minutes: 0, seconds: 0, isUrgent: false, isLive: false });
-
-  useEffect(() => {
-    const updateTimer = () => {
-      const matchTimestamp = parseMatchTimestamp(matchTime);
-      const diff = matchTimestamp - Date.now();
-
-      if (diff <= 0) {
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isUrgent: true, isLive: true });
-        return;
-      }
-
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-
-      // Under 30 minutes = Glowing RED Alert
-      const isUrgent = diff <= 30 * 60 * 1000;
-
-      setTimeLeft({ days, hours, minutes, seconds, isUrgent, isLive: false });
-    };
-
-    updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [matchTime]);
-
-  if (timeLeft.isLive) {
-    return (
-      <span className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 animate-pulse shadow-md shadow-red-600/30">
-        <span className="w-2 h-2 rounded-full bg-white animate-ping" /> LIVE NOW
-      </span>
-    );
-  }
-
-  if (timeLeft.isUrgent) {
-    return (
-      <span className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500 text-red-400 text-[10px] font-black tracking-wider flex items-center gap-1.5 animate-pulse shadow-md shadow-red-500/20">
-        <Clock size={12} className="text-red-400 animate-spin" />
-        {timeLeft.minutes.toString().padStart(2, '0')}m {timeLeft.seconds.toString().padStart(2, '0')}s Left (Starts Soon!)
-      </span>
-    );
-  }
-
-  return (
-    <span className="px-2.5 py-1 rounded-lg bg-[#0B0E14] border border-white/10 text-[#FFB800] text-[10px] font-black tracking-wider flex items-center gap-1.5">
-      <Clock size={12} className="text-[#FFB800]" />
-      {timeLeft.days > 0 ? `${timeLeft.days}d ` : ''}
-      {timeLeft.hours.toString().padStart(2, '0')}h {timeLeft.minutes.toString().padStart(2, '0')}m {timeLeft.seconds.toString().padStart(2, '0')}s Left
-    </span>
-  );
-}
-
 export default function HomePage() {
   const [tournaments, setTournaments] = useState<any[]>([]);
-  const [recentWinners, setRecentWinners] = useState<any[]>([]);
-  const [tickerText, setTickerText] = useState<string>('');
-  
-  // Real WhatsApp Group link by default
-  const [whatsappUrl, setWhatsappUrl] = useState<string>(
-    'https://chat.whatsapp.com/EjRnyCFsUYyJIgJtE7LWuv?s=cl&p=a&iam=2'
-  );
-  
-  const [selectedMode, setSelectedMode] = useState('All');
+  const [tickerText, setTickerText] = useState('');
+  const [whatsappUrl, setWhatsappUrl] = useState('https://chat.whatsapp.com/G4Y7s196JgI19Y2b9h15jX');
+  const [countdowns, setCountdowns] = useState<{ [id: string]: { text: string; isUrgent: boolean } }>({});
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState('ALL');
 
   useEffect(() => {
-    async function loadHomeData() {
-      setLoading(true);
-
-      // Fetch dynamic platform settings (Marquee Ticker & WhatsApp Group Link)
-      try {
-        const { data: settings } = await supabase
-          .from('platform_settings')
-          .select('*')
-          .limit(1)
-          .maybeSingle();
-
-        if (settings) {
-          if (settings.ticker_text) setTickerText(settings.ticker_text);
-          
-          // Check all possible database column names for WhatsApp
-          const groupLink =
-            settings.whatsapp_group_url ||
-            settings.whatsapp_support_url ||
-            settings.whatsapp_url ||
-            settings.whatsapp_link;
-
-          if (groupLink) {
-            setWhatsappUrl(groupLink);
-          }
-        }
-      } catch (err) {
-        console.error('Settings load error:', err);
-      }
-
-      // Fetch tournaments
-      const { data: tourneys } = await supabase
+    async function loadHome() {
+      // 1. Tournaments
+      const { data: tList } = await supabase
         .from('tournaments')
         .select('*')
-        .in('status', ['upcoming', 'live'])
         .order('match_time', { ascending: true });
-      if (tourneys) setTournaments(tourneys);
+      if (tList) setTournaments(tList);
 
-      // Fetch recent winners from transactions
-      const { data: winners } = await supabase
-        .from('transactions')
-        .select('*, profiles(in_game_name)')
-        .eq('type', 'match_winning')
-        .order('created_at', { ascending: false })
-        .limit(5);
-      if (winners) setRecentWinners(winners);
+      // 2. Settings (Ticker & WhatsApp)
+      try {
+        const { data: sett } = await supabase.from('platform_settings').select('*').limit(1).single();
+        if (sett) {
+          if (sett.ticker_text) setTickerText(sett.ticker_text);
+          if (sett.whatsapp_url) setWhatsappUrl(sett.whatsapp_url);
+        }
+      } catch (err) {
+        // fallback to defaults
+      }
 
       setLoading(false);
     }
-    loadHomeData();
+    loadHome();
   }, []);
 
+  // Update countdowns every second
+  useEffect(() => {
+    if (tournaments.length === 0) return;
+
+    const interval = setInterval(() => {
+      const now = new Date().getTime();
+      const updated: { [id: string]: { text: string; isUrgent: boolean } } = {};
+
+      tournaments.forEach((t) => {
+        const matchTime = new Date(t.match_time).getTime();
+        const diff = matchTime - now;
+
+        if (t.status === 'live') {
+          updated[t.id] = { text: '🔴 MATCH LIVE', isUrgent: true };
+        } else if (diff <= 0) {
+          updated[t.id] = { text: 'TIMES UP / STARTING', isUrgent: true };
+        } else {
+          const hours = Math.floor(diff / (1000 * 60 * 60));
+          const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+          const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+          const isUrgent = diff < 30 * 60 * 1000; // < 30 min
+
+          updated[t.id] = {
+            text: `${hours > 0 ? `${hours}h ` : ''}${minutes}m ${seconds}s Left`,
+            isUrgent,
+          };
+        }
+      });
+
+      setCountdowns(updated);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [tournaments]);
+
   const filteredTournaments = tournaments.filter((t) => {
-    if (selectedMode === 'All') return true;
-    if (selectedMode === 'VIP Only') return t.is_vip_only;
-    return t.game_mode?.toLowerCase().includes(selectedMode.toLowerCase());
+    if (filter === 'ALL') return true;
+    if (filter === 'VIP ONLY') return t.is_vip_only;
+    return t.game_mode?.toUpperCase() === filter;
   });
 
   return (
     <div className="space-y-6">
-      {/* 1. Dynamic Live Marquee Ticker Bar (Admin Editable + Winners Fallback) */}
-      <div className="bg-[#151A23] border border-white/5 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden shadow-lg">
-        <span className="px-2.5 py-1 rounded bg-[#FF4D00]/20 text-[#FF4D00] text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0">
-          <Flame size={12} className="animate-pulse" /> Live Notice
+      {/* Dynamic Announcement Ticker */}
+      <div className="bg-[#151A23] border border-white/5 rounded-2xl p-2.5 flex items-center gap-3 overflow-hidden shadow-lg">
+        <span className="bg-[#FF4D00] text-black text-[10px] font-black uppercase px-2 py-0.5 rounded-lg shrink-0 flex items-center gap-1">
+          <Flame size={12} /> LIVE NOTICE
         </span>
-        <div className="flex-1 overflow-hidden">
-          {React.createElement(
-            'marquee' as any,
-            { scrollamount: '5', className: 'text-xs text-slate-300 font-medium' },
-            tickerText ? (
-              <span className="font-bold text-white tracking-wide mr-8">{tickerText}</span>
-            ) : recentWinners.length > 0 ? (
-              recentWinners.map((w, idx) => (
-                <span key={w.id || idx} className="mr-6">
-                  🏆 <span className="font-bold text-white">{w.profiles?.in_game_name || 'Player'}</span> won{' '}
-                  <span className="font-bold text-[#FFB800]">₹{w.amount}</span> ({w.description})
-                </span>
-              ))
-            ) : (
-              <span>⚡ Welcome to Fire Arena! Daily Custom Tournaments, 1v1 PvP Battles, and Instant UPI Payouts Live Now!</span>
-            )
-          )}
+        <div className="overflow-hidden whitespace-nowrap w-full">
+          <div className="inline-block animate-marquee text-xs font-bold text-slate-300">
+            {tickerText || '🏆 Welcome to Fire Arena Esports! Play Daily Tournaments & Win Real Cash! Instant UPI Withdrawals.'}
+          </div>
         </div>
       </div>
 
-      {/* 2. Top Promotional Banner Slider */}
-      <div className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#1E1428] via-[#1A1A2E] to-[#121B28] border border-white/10 p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
-        <div className="space-y-2 text-center md:text-left">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFB800]/20 text-[#FFB800] text-xs font-black uppercase tracking-wide">
+      {/* Hero Banner */}
+      <div className="bg-gradient-to-r from-[#1A1F2C] via-[#151A23] to-[#0B0E14] border border-white/10 rounded-3xl p-6 relative overflow-hidden shadow-2xl">
+        <div className="max-w-md space-y-2 relative z-10">
+          <span className="text-[10px] font-black uppercase tracking-wider text-[#FFB800] px-2 py-0.5 rounded bg-[#FFB800]/10 border border-[#FFB800]/20 inline-block">
             👑 VIP PASS BENEFIT
-          </div>
-          <h1 className="text-2xl md:text-4xl font-black italic tracking-wide text-white">
+          </span>
+          <h1 className="text-2xl font-black text-white italic uppercase tracking-wider">
             GRAND BERMUDA SQUAD MEGA CUP
           </h1>
-          <p className="text-sm text-slate-300">
+          <p className="text-xs text-slate-400">
             Prize Pool ₹10,000 • Free Entry for VIP Members • Automatic Room ID Distribution
           </p>
+          <div className="pt-2">
+            <Link
+              href="/challenges"
+              className="inline-flex items-center gap-1 px-4 py-2 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25"
+            >
+              EXPLORE VIP PASS <ChevronRight size={14} />
+            </Link>
+          </div>
         </div>
-        <Link
-          href="/challenges?tab=vip"
-          className="px-6 py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black uppercase tracking-wider rounded-xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center gap-2 shrink-0"
-        >
-          EXPLORE VIP PASS <ChevronRight size={18} />
-        </Link>
       </div>
 
-      {/* 3. Mode Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-        {['All', 'Squad', 'Duo', 'Solo', 'VIP Only'].map((mode) => (
+      {/* Filter Chips */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {['ALL', 'SQUAD', 'DUO', 'SOLO', 'VIP ONLY'].map((tab) => (
           <button
-            key={mode}
-            onClick={() => setSelectedMode(mode)}
-            className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap ${
-              selectedMode === mode
+            key={tab}
+            onClick={() => setFilter(tab)}
+            className={`px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 ${
+              filter === tab
                 ? 'bg-[#FF4D00] text-black shadow-lg shadow-[#FF4D00]/25'
-                : 'bg-[#151A23] text-slate-300 hover:text-white border border-white/5'
+                : 'bg-[#151A23] text-slate-400 hover:text-white border border-white/5'
             }`}
           >
-            {mode}
+            {tab}
           </button>
         ))}
       </div>
 
-      {/* 4. Tournament Grid */}
+      {/* Tournament Cards Grid */}
       {loading ? (
-        <div className="text-center py-12 text-slate-400 text-sm">Loading Live Esports Tournaments...</div>
+        <div className="text-center py-12 text-slate-400">Loading Tournaments...</div>
       ) : filteredTournaments.length === 0 ? (
-        <div className="bg-[#151A23] p-8 rounded-2xl border border-white/5 text-center text-slate-400">
-          <p>No active tournaments found in this category.</p>
-        </div>
+        <div className="text-center py-12 text-slate-500 text-xs">No tournaments available right now.</div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredTournaments.map((t) => (
-            <div
-              key={t.id}
-              className="bg-[#151A23] border border-white/5 hover:border-[#FF4D00]/50 transition-all rounded-2xl overflow-hidden flex flex-col group shadow-xl"
-            >
-              <div className="p-4 bg-gradient-to-br from-[#1C2333] to-[#121620] border-b border-white/5 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#FF4D00] px-2 py-0.5 rounded bg-[#FF4D00]/10 border border-[#FF4D00]/20">
-                    {t.map_name} • {t.game_mode}
-                  </span>
-                  <h3 className="font-bold text-white text-base mt-1.5">{t.title}</h3>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Prize Pool</span>
-                  <span className="text-lg font-black text-[#FFB800]">₹{t.prize_pool}</span>
-                </div>
-              </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredTournaments.map((t) => {
+            const cd = countdowns[t.id];
+            const isLive = t.status === 'live';
+            const isEnded = t.status === 'completed' || t.status === 'cancelled';
+            const isFull = (t.joined_slots || 0) >= t.max_slots;
 
-              <div className="p-4 space-y-4 flex-1 flex flex-col justify-between">
+            return (
+              <div
+                key={t.id}
+                className="bg-[#151A23] border border-white/10 rounded-2xl p-5 hover:border-[#FF4D00]/40 transition-all space-y-4"
+              >
+                <div className="flex justify-between items-start">
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider text-[#FF4D00]">
+                      {t.map_name} • {t.game_mode}
+                    </span>
+                    <h3 className="text-base font-black text-white mt-0.5">{t.title}</h3>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-slate-400 uppercase block font-bold">Prize Pool</span>
+                    <span className="text-lg font-black text-[#FFB800]">₹{t.prize_pool}</span>
+                  </div>
+                </div>
+
+                {/* Details Row */}
                 <div className="grid grid-cols-3 gap-2 bg-[#0B0E14] p-2.5 rounded-xl border border-white/5 text-center">
                   <div>
-                    <span className="text-[10px] text-slate-400 block uppercase">Entry</span>
-                    <span className="text-xs font-black text-white">{Number(t.entry_fee) === 0 ? 'FREE' : `₹${t.entry_fee}`}</span>
+                    <span className="text-[9px] text-slate-400 uppercase block font-bold">Entry</span>
+                    <span className="text-xs font-black text-white">
+                      {Number(t.entry_fee) === 0 ? 'FREE' : `₹${t.entry_fee}`}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block uppercase">Per Kill</span>
+                    <span className="text-[9px] text-slate-400 uppercase block font-bold">Per Kill</span>
                     <span className="text-xs font-black text-[#00E676]">₹{t.per_kill_reward}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block uppercase">Type</span>
-                    <span className="text-xs font-black text-white">{t.is_vip_only ? 'VIP Only' : 'Open'}</span>
+                    <span className="text-[9px] text-slate-400 uppercase block font-bold">Type</span>
+                    <span className="text-xs font-black text-[#FF4D00]">
+                      {t.is_vip_only ? 'VIP Only' : 'Open'}
+                    </span>
                   </div>
                 </div>
 
+                {/* Slots Progress Bar */}
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-xs">
-                    <span className="text-slate-400 flex items-center gap-1">
-                      <Users size={13} /> Slots Joined
+                    <span className="text-slate-400 flex items-center gap-1 text-[11px]">
+                      <Users size={12} /> Slots Joined
                     </span>
-                    <span className="font-bold text-[#FF4D00]">
-                      {t.joined_slots}/{t.max_slots} {t.joined_slots >= t.max_slots - 6 ? '(Filling Fast!)' : ''}
+                    <span className="font-mono text-xs font-bold text-slate-300">
+                      {t.joined_slots || 0}/{t.max_slots} {isFull ? '(FULL)' : '(Filling Fast!)'}
                     </span>
                   </div>
-                  <div className="w-full bg-[#0B0E14] h-2 rounded-full overflow-hidden">
+                  <div className="w-full bg-[#0B0E14] h-2 rounded-full overflow-hidden border border-white/5">
                     <div
                       className="bg-gradient-to-r from-[#FF4D00] to-[#FFB800] h-full rounded-full transition-all"
-                      style={{ width: `${Math.min(100, (t.joined_slots / t.max_slots) * 100)}%` }}
+                      style={{ width: `${Math.min(100, ((t.joined_slots || 0) / t.max_slots) * 100)}%` }}
                     />
                   </div>
                 </div>
 
-                {/* Match Time & Live Countdown Button Area */}
-                <div className="pt-2 flex items-center justify-between gap-2 border-t border-white/5">
-                  <TournamentCountdown matchTime={t.match_time} />
-                  <Link
-                    href={`/tournament/${t.id}`}
-                    className="px-4 py-2 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/20 flex items-center gap-1 shrink-0 hover:scale-105 active:scale-95"
-                  >
-                    JOIN MATCH
-                  </Link>
+                {/* Action / Countdown */}
+                <div className="pt-2 flex items-center justify-between gap-3 border-t border-white/5">
+                  <div className="flex items-center gap-1.5">
+                    <Clock size={14} className={cd?.isUrgent ? 'text-red-500 animate-pulse' : 'text-[#FFB800]'} />
+                    <span className={`text-xs font-black ${cd?.isUrgent ? 'text-red-400 animate-pulse' : 'text-slate-300'}`}>
+                      {cd?.text || 'Loading...'}
+                    </span>
+                  </div>
+
+                  {isLive ? (
+                    <Link
+                      href={`/tournament/${t.id}`}
+                      className="px-4 py-2 bg-gradient-to-r from-red-600 to-rose-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-red-600/30 animate-pulse"
+                    >
+                      LIVE NOW
+                    </Link>
+                  ) : isEnded ? (
+                    <span className="px-4 py-2 bg-slate-800 text-slate-500 font-bold text-xs uppercase rounded-xl">
+                      CLOSED
+                    </span>
+                  ) : isFull ? (
+                    <span className="px-4 py-2 bg-slate-800 text-slate-500 font-bold text-xs uppercase rounded-xl">
+                      FULL
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/tournament/${t.id}`}
+                      className="px-5 py-2.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/20 flex items-center gap-1"
+                    >
+                      JOIN MATCH
+                    </Link>
+                  )}
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* Floating Dynamic WhatsApp Support / Group Button */}
+      {/* Floating WhatsApp Support Button */}
       <a
         href={whatsappUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-30 w-12 h-12 rounded-full bg-[#25D366] text-black flex items-center justify-center shadow-xl shadow-[#25D366]/40 hover:scale-110 active:scale-95 transition-all"
-        title="Join Official WhatsApp Group"
+        className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-30 w-12 h-12 rounded-full bg-[#25D366] text-black flex items-center justify-center shadow-xl shadow-[#25D366]/30 hover:scale-105 transition-all"
       >
-        <MessageCircle size={26} className="fill-black text-[#25D366]" />
+        <MessageCircle size={24} />
       </a>
     </div>
   );
