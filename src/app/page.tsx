@@ -4,7 +4,22 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import { Flame, Users, Clock, ChevronRight, MessageCircle } from 'lucide-react';
 
-// Dedicated Live Tournament Countdown Component (Turns RED under 30 mins)
+// Safe date/time parser for ISO timestamps and "HH:mm" formats
+function parseMatchTimestamp(matchTimeStr: string): number {
+  if (!matchTimeStr) return Date.now();
+  const parsed = new Date(matchTimeStr).getTime();
+  if (!isNaN(parsed) && parsed > 0) return parsed;
+
+  if (matchTimeStr.includes(':')) {
+    const [hours, minutes] = matchTimeStr.split(':');
+    const today = new Date();
+    today.setHours(parseInt(hours, 10) || 0, parseInt(minutes, 10) || 0, 0, 0);
+    return today.getTime();
+  }
+  return Date.now();
+}
+
+// Live Tournament Countdown (Turns RED & Pulses under 30 minutes)
 function TournamentCountdown({ matchTime }: { matchTime: string }) {
   const [timeLeft, setTimeLeft] = useState<{
     days: number;
@@ -17,9 +32,8 @@ function TournamentCountdown({ matchTime }: { matchTime: string }) {
 
   useEffect(() => {
     const updateTimer = () => {
-      const matchTimestamp = new Date(matchTime).getTime();
-      const now = Date.now();
-      const diff = matchTimestamp - now;
+      const matchTimestamp = parseMatchTimestamp(matchTime);
+      const diff = matchTimestamp - Date.now();
 
       if (diff <= 0) {
         setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isUrgent: true, isLive: true });
@@ -31,7 +45,7 @@ function TournamentCountdown({ matchTime }: { matchTime: string }) {
       const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
       const seconds = Math.floor((diff % (1000 * 60)) / 1000);
 
-      // Under 30 minutes = turn RED & alert player
+      // Under 30 minutes = Glowing RED Alert
       const isUrgent = diff <= 30 * 60 * 1000;
 
       setTimeLeft({ days, hours, minutes, seconds, isUrgent, isLive: false });
@@ -54,7 +68,7 @@ function TournamentCountdown({ matchTime }: { matchTime: string }) {
     return (
       <span className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500 text-red-400 text-[10px] font-black tracking-wider flex items-center gap-1.5 animate-pulse shadow-md shadow-red-500/20">
         <Clock size={12} className="text-red-400 animate-spin" />
-        {timeLeft.minutes.toString().padStart(2, '0')}m {timeLeft.seconds.toString().padStart(2, '0')}s Left (Closing Soon!)
+        {timeLeft.minutes.toString().padStart(2, '0')}m {timeLeft.seconds.toString().padStart(2, '0')}s Left (Starts Soon!)
       </span>
     );
   }
@@ -132,8 +146,10 @@ export default function HomePage() {
           <Flame size={12} className="animate-pulse" /> Live Notice
         </span>
         <div className="flex-1 overflow-hidden">
-          <marquee scrollamount="5" className="text-xs text-slate-300 font-medium">
-            {tickerText ? (
+          {React.createElement(
+            'marquee' as any,
+            { scrollamount: '5', className: 'text-xs text-slate-300 font-medium' },
+            tickerText ? (
               <span className="font-bold text-white tracking-wide mr-8">{tickerText}</span>
             ) : recentWinners.length > 0 ? (
               recentWinners.map((w, idx) => (
@@ -144,8 +160,8 @@ export default function HomePage() {
               ))
             ) : (
               <span>⚡ Welcome to Fire Arena! Daily Custom Tournaments, 1v1 PvP Battles, and Instant UPI Payouts Live Now!</span>
-            )}
-          </marquee>
+            )
+          )}
         </div>
       </div>
 
@@ -162,7 +178,10 @@ export default function HomePage() {
             Prize Pool ₹10,000 • Free Entry for VIP Members • Automatic Room ID Distribution
           </p>
         </div>
-        <Link href="/challenges?tab=vip" className="px-6 py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black uppercase tracking-wider rounded-xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center gap-2 shrink-0">
+        <Link
+          href="/challenges?tab=vip"
+          className="px-6 py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black uppercase tracking-wider rounded-xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center gap-2 shrink-0"
+        >
           EXPLORE VIP PASS <ChevronRight size={18} />
         </Link>
       </div>
@@ -194,7 +213,10 @@ export default function HomePage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredTournaments.map((t) => (
-            <div key={t.id} className="bg-[#151A23] border border-white/5 hover:border-[#FF4D00]/50 transition-all rounded-2xl overflow-hidden flex flex-col group shadow-xl">
+            <div
+              key={t.id}
+              className="bg-[#151A23] border border-white/5 hover:border-[#FF4D00]/50 transition-all rounded-2xl overflow-hidden flex flex-col group shadow-xl"
+            >
               <div className="p-4 bg-gradient-to-br from-[#1C2333] to-[#121620] border-b border-white/5 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-[#FF4D00] px-2 py-0.5 rounded bg-[#FF4D00]/10 border border-[#FF4D00]/20">
