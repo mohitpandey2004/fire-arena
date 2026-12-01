@@ -2,18 +2,29 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
-import { User, Trophy, Flame, ShieldCheck, Share2, Download, LogOut, Check } from 'lucide-react';
+import { User, Trophy, Flame, ShieldCheck, Share2, Download, LogOut, Check, Image as ImageIcon, Sparkles } from 'lucide-react';
+
+const AVATAR_OPTIONS = [
+  'https://images.unsplash.com/photo-1566492031773-4f4e44671857?w=150&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1633332755192-727a05c4013d?w=150&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80',
+];
 
 export default function ProfilePage() {
   const router = useRouter();
   const cardRef = useRef<HTMLDivElement>(null);
   const [profile, setProfile] = useState<any>(null);
   const [wallet, setWallet] = useState<any>(null);
+  const [userEmail, setUserEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [ign, setIgn] = useState('');
   const [ffUid, setFfUid] = useState('');
   const [upiId, setUpiId] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
   const [copiedRef, setCopiedRef] = useState(false);
 
   useEffect(() => {
@@ -23,6 +34,8 @@ export default function ProfilePage() {
         router.push('/auth');
         return;
       }
+      setUserEmail(session.user?.email || '');
+
       const { data: prof } = await supabase
         .from('profiles')
         .select('*')
@@ -34,6 +47,7 @@ export default function ProfilePage() {
         setIgn(prof.in_game_name || '');
         setFfUid(prof.free_fire_uid || '');
         setUpiId(prof.upi_id || '');
+        setAvatarUrl(prof.avatar_url || AVATAR_OPTIONS[0]);
       }
 
       const { data: wall } = await supabase
@@ -53,10 +67,23 @@ export default function ProfilePage() {
     try {
       const { error } = await supabase
         .from('profiles')
-        .update({ in_game_name: ign, free_fire_uid: ffUid, upi_id: upiId })
+        .update({
+          in_game_name: ign.trim(),
+          free_fire_uid: ffUid.trim(),
+          upi_id: upiId.trim(),
+          avatar_url: avatarUrl,
+        })
         .eq('id', profile.id);
+
       if (error) throw error;
-      alert('Profile updated successfully!');
+      setProfile((prev: any) => ({
+        ...prev,
+        in_game_name: ign.trim(),
+        free_fire_uid: ffUid.trim(),
+        upi_id: upiId.trim(),
+        avatar_url: avatarUrl,
+      }));
+      alert('Profile credentials updated successfully!');
     } catch (err: any) {
       alert(err.message || 'Failed to update profile');
     } finally {
@@ -71,7 +98,7 @@ export default function ProfilePage() {
 
   const copyReferral = () => {
     if (profile?.referral_code) {
-      navigator.clipboard.writeText(`Join Fire Arena Esports using my code: ${profile.referral_code} to get free ₹10 bonus cash! https://fire-arena.vercel.app/auth`);
+      navigator.clipboard.writeText(`Join Fire Arena Esports using my code: ${profile.referral_code} to get free ₹10 bonus cash! https://fire-arena-alpha.vercel.app/auth`);
       setCopiedRef(true);
       setTimeout(() => setCopiedRef(false), 2000);
     }
@@ -88,144 +115,193 @@ export default function ProfilePage() {
       {/* 1. Player Header Card */}
       <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#FF4D00] to-[#FFB800] p-1 flex items-center justify-center">
+          <div className="relative group">
             <img
-              src={profile?.avatar_url || 'https://images.unsplash.com/photo-1566492031773-4f4e44671857?w=150'}
+              src={avatarUrl || AVATAR_OPTIONS[0]}
               alt="Avatar"
-              className="w-full h-full object-cover rounded-xl"
+              className="w-16 h-16 rounded-2xl object-cover border-2 border-[#FF4D00] shadow-lg shadow-[#FF4D00]/20"
             />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-black text-white">{profile?.in_game_name}</h2>
+              <h1 className="text-xl font-black text-white uppercase">{profile?.in_game_name || 'Player'}</h1>
               {profile?.is_vip && (
-                <span className="px-2 py-0.5 rounded-full bg-[#FFB800]/20 text-[#FFB800] border border-[#FFB800]/30 text-[10px] font-black uppercase">
-                  👑 VIP GOLD
+                <span className="text-[10px] font-black uppercase text-[#FFB800] bg-[#FFB800]/10 border border-[#FFB800]/20 px-2 py-0.5 rounded">
+                  VIP {profile?.vip_tier || 'Gold'}
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 font-mono mt-0.5">UID: {profile?.free_fire_uid}</p>
+            <p className="text-xs text-slate-400 font-mono mt-0.5">
+              UID: <span className="text-white font-bold">{profile?.free_fire_uid || 'Not Set'}</span>
+            </p>
+            <p className="text-[11px] text-slate-500 font-mono mt-0.5">{userEmail}</p>
           </div>
         </div>
 
         <button
           onClick={handleLogout}
-          className="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 rounded-xl text-xs font-bold flex items-center gap-1.5"
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-red-500/10 text-slate-400 hover:text-red-400 border border-white/5 transition-all text-xs font-bold"
         >
           <LogOut size={14} /> Logout
         </button>
       </div>
 
-      {/* 2. Stats Dashboard */}
+      {/* 2. Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-[#151A23] p-4 rounded-2xl border border-white/5 text-center">
+        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
           <span className="text-[10px] text-slate-400 uppercase font-bold block">Matches Played</span>
-          <span className="text-2xl font-black text-white mt-1 block">{profile?.matches_played || 0}</span>
+          <span className="text-xl font-black text-white mt-1 block">{profile?.matches_played || 0}</span>
         </div>
-        <div className="bg-[#151A23] p-4 rounded-2xl border border-white/5 text-center">
+        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
           <span className="text-[10px] text-slate-400 uppercase font-bold block">Total Kills</span>
-          <span className="text-2xl font-black text-[#FF4D00] mt-1 block">{profile?.total_kills || 0}</span>
+          <span className="text-xl font-black text-[#FF4D00] mt-1 block">{profile?.total_kills || 0}</span>
         </div>
-        <div className="bg-[#151A23] p-4 rounded-2xl border border-white/5 text-center">
+        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
           <span className="text-[10px] text-slate-400 uppercase font-bold block">Win Rate</span>
-          <span className="text-2xl font-black text-[#00E676] mt-1 block">{winRate}%</span>
+          <span className="text-xl font-black text-[#00E676] mt-1 block">{winRate}%</span>
         </div>
-        <div className="bg-[#151A23] p-4 rounded-2xl border border-white/5 text-center">
+        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
           <span className="text-[10px] text-slate-400 uppercase font-bold block">Winning Cash</span>
-          <span className="text-2xl font-black text-[#FFB800] mt-1 block">₹{wallet?.winning_balance || 0}</span>
+          <span className="text-xl font-black text-[#FFB800] mt-1 block">₹{wallet?.winning_balance || 0}</span>
         </div>
       </div>
 
-      {/* 3. Shareable Esports Player Card & Edit Profile Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Shareable Esports Poster */}
-        <div className="space-y-3">
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-            <Trophy size={16} className="text-[#FFB800]" /> Shareable Esports Player Card
+        {/* 3. Shareable Esports Player Card */}
+        <div className="space-y-4">
+          <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+            <Trophy size={14} className="text-[#FFB800]" /> Shareable Esports Player Card
           </h3>
           <div
             ref={cardRef}
-            className="p-6 rounded-3xl bg-gradient-to-br from-[#1C2333] via-[#151A23] to-[#0B0E14] border-2 border-[#FF4D00]/40 relative overflow-hidden shadow-2xl space-y-4"
+            className="bg-gradient-to-br from-[#1E2532] via-[#121620] to-[#0A0D14] border border-[#FF4D00]/30 rounded-3xl p-6 relative overflow-hidden shadow-2xl space-y-6"
           >
-            <div className="flex justify-between items-center border-b border-white/10 pb-3">
-              <span className="font-black italic text-sm text-[#FF4D00]">FIRE ARENA PRO PLAYER</span>
-              <span className="text-[10px] font-mono text-slate-400">UID: {profile?.free_fire_uid}</span>
-            </div>
-
-            <div className="text-center py-2">
-              <h2 className="text-2xl font-black text-white italic">{profile?.in_game_name}</h2>
-              <p className="text-xs text-[#00E676] font-bold mt-1">Free Fire Verified Competitor</p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 bg-[#0B0E14]/80 p-3 rounded-xl border border-white/5 text-center">
+            <div className="flex justify-between items-start">
               <div>
-                <span className="text-[9px] text-slate-400 block uppercase">Kills</span>
+                <span className="text-[10px] font-black uppercase text-[#FF4D00] tracking-widest block">
+                  FIRE ARENA PRO PLAYER
+                </span>
+                <h2 className="text-2xl font-black italic text-white mt-1 uppercase">
+                  {profile?.in_game_name || 'Player'}
+                </h2>
+                <span className="text-[10px] font-mono text-[#00E676] font-bold block">
+                  Free Fire Verified Competitor
+                </span>
+              </div>
+              <span className="text-xs font-mono text-slate-400 font-bold">
+                UID: {profile?.free_fire_uid || 'N/A'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 bg-black/40 p-3 rounded-xl border border-white/5 text-center">
+              <div>
+                <span className="text-[9px] text-slate-400 uppercase block font-bold">Kills</span>
                 <span className="text-sm font-black text-[#FF4D00]">{profile?.total_kills || 0}</span>
               </div>
               <div>
-                <span className="text-[9px] text-slate-400 block uppercase">Win Rate</span>
+                <span className="text-[9px] text-slate-400 uppercase block font-bold">Win Rate</span>
                 <span className="text-sm font-black text-[#00E676]">{winRate}%</span>
               </div>
               <div>
-                <span className="text-[9px] text-slate-400 block uppercase">Matches</span>
+                <span className="text-[9px] text-slate-400 uppercase block font-bold">Matches</span>
                 <span className="text-sm font-black text-white">{profile?.matches_played || 0}</span>
               </div>
             </div>
 
-            <div className="text-center text-[10px] text-slate-500 font-bold uppercase tracking-widest pt-2">
-              fire-arena.vercel.app • Join & Win Real Cash
+            <div className="text-center border-t border-white/5 pt-3">
+              <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider">
+                fire-arena.vercel.app • Join & Win Real Cash
+              </span>
             </div>
           </div>
 
           <button
             onClick={copyReferral}
-            className="w-full py-3 bg-[#151A23] hover:bg-white/10 border border-[#FF4D00]/40 text-[#FF4D00] font-black text-xs uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2"
+            className="w-full py-3 bg-[#151A23] hover:bg-white/5 border border-white/10 text-slate-300 font-black text-xs uppercase tracking-wider rounded-2xl transition-all flex items-center justify-center gap-2"
           >
-            {copiedRef ? <Check size={14} className="text-[#00E676]" /> : <Share2 size={14} />}
+            {copiedRef ? <Check size={14} className="text-[#00E676]" /> : <Share2 size={14} className="text-[#FF4D00]" />}
             {copiedRef ? 'Referral Link Copied!' : 'Share Referral & Earn ₹5'}
           </button>
         </div>
 
-        {/* Edit Profile Form */}
+        {/* 4. Account Credentials & Avatar Selection */}
         <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 space-y-4">
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">Account Credentials</h3>
+          <h3 className="text-sm font-black text-white uppercase flex items-center gap-2">
+            <Sparkles size={16} className="text-[#FF4D00]" /> Account Credentials
+          </h3>
+
+          {/* Avatar Selector */}
+          <div>
+            <label className="text-[10px] text-slate-400 uppercase font-bold block mb-2">
+              Choose Profile Avatar
+            </label>
+            <div className="flex items-center gap-2 overflow-x-auto pb-2">
+              {AVATAR_OPTIONS.map((url, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setAvatarUrl(url)}
+                  className={`w-11 h-11 rounded-xl overflow-hidden border-2 transition-all shrink-0 ${
+                    avatarUrl === url ? 'border-[#FF4D00] scale-105' : 'border-white/10 opacity-60 hover:opacity-100'
+                  }`}
+                >
+                  <img src={url} alt={`Avatar ${idx}`} className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div>
-            <label className="text-xs text-slate-300 font-bold block mb-1">In-Game Name (IGN)</label>
+            <label className="text-[10px] text-slate-400 uppercase font-bold block mb-1">
+              In-Game Name (IGN) <span className="text-[#FF4D00]">*</span>
+            </label>
             <input
               type="text"
               value={ign}
               onChange={(e) => setIgn(e.target.value)}
-              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF4D00]"
+              placeholder="e.g. RAISTAR_07"
+              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#FF4D00]"
             />
           </div>
 
           <div>
-            <label className="text-xs text-slate-300 font-bold block mb-1">Free Fire UID</label>
+            <label className="text-[10px] text-slate-400 uppercase font-bold block mb-1">
+              Free Fire UID (Digits Only) <span className="text-[#FF4D00]">*</span>
+            </label>
             <input
               type="text"
               value={ffUid}
               onChange={(e) => setFfUid(e.target.value)}
-              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF4D00]"
+              placeholder="e.g. 1984729104"
+              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#FF4D00]"
             />
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Used for custom room invite and prize payouts.
+            </span>
           </div>
 
           <div>
-            <label className="text-xs text-slate-300 font-bold block mb-1">Withdrawal UPI ID</label>
+            <label className="text-[10px] text-slate-400 uppercase font-bold block mb-1">
+              Withdrawal UPI ID (PhonePe / GPay / Paytm)
+            </label>
             <input
               type="text"
               value={upiId}
               onChange={(e) => setUpiId(e.target.value)}
-              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF4D00]"
+              placeholder="e.g. yourname@ybl or 9876543210@paytm"
+              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#FF4D00]"
             />
+            <span className="text-[10px] text-slate-500 mt-1 block">
+              Admin will send your winning cash directly to this UPI.
+            </span>
           </div>
 
           <button
             onClick={handleUpdate}
             disabled={saving}
-            className="w-full py-3 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#FF4D00]/25 transition-all mt-2"
+            className="w-full py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50"
           >
-            {saving ? 'Saving...' : 'SAVE CHANGES'}
+            {saving ? 'Saving Changes...' : 'SAVE CHANGES'}
           </button>
         </div>
       </div>
