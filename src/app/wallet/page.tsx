@@ -21,30 +21,50 @@ export default function WalletPage() {
   const [submitting, setSubmitting] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const ADMIN_UPI = 'firearena.esports@icici';
+  // Dynamic Admin UPI & QR from Supabase Platform Settings
+  const [adminUpi, setAdminUpi] = useState('Mohitmp882170@ybl');
+  const [customQrUrl, setCustomQrUrl] = useState<string | null>(null);
 
   const loadWalletData = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      router.push('/auth');
-      return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        router.push('/auth');
+        return;
+      }
+
+      // Fetch dynamic settings (Admin UPI & QR)
+      const { data: settings } = await supabase
+        .from('platform_settings')
+        .select('*')
+        .limit(1)
+        .maybeSingle();
+
+      if (settings) {
+        if (settings.upi_id) setAdminUpi(settings.upi_id);
+        if (settings.qr_code_url && settings.qr_code_url.trim().length > 5 && !settings.qr_code_url.includes('your-qr.png')) {
+          setCustomQrUrl(settings.qr_code_url.trim());
+        }
+      }
+
+      const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+      if (prof) setProfile(prof);
+
+      const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
+      if (wall) setWallet(wall);
+
+      const { data: txs } = await supabase
+        .from('transactions')
+        .select('*')
+        .eq('user_id', session.user.id)
+        .order('created_at', { ascending: false })
+        .limit(15);
+      if (txs) setTransactions(txs);
+    } catch (err) {
+      console.error('Wallet load error:', err);
+    } finally {
+      setLoading(false);
     }
-
-    const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-    if (prof) setProfile(prof);
-
-    const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
-    if (wall) setWallet(wall);
-
-    const { data: txs } = await supabase
-      .from('transactions')
-      .select('*')
-      .eq('user_id', session.user.id)
-      .order('created_at', { ascending: false })
-      .limit(15);
-    if (txs) setTransactions(txs);
-
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -52,7 +72,7 @@ export default function WalletPage() {
   }, []);
 
   const handleCopyUPI = () => {
-    navigator.clipboard.writeText(ADMIN_UPI);
+    navigator.clipboard.writeText(adminUpi);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -117,7 +137,7 @@ export default function WalletPage() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Not authenticated');
 
-      // Security Fix: Deduct the requested amount from winning_balance immediately
+      // Immediate deduction from winning_balance
       const newWinning = currentWinning - withdrawNum;
       const { error: wallError } = await supabase
         .from('wallets')
@@ -136,7 +156,6 @@ export default function WalletPage() {
       });
 
       if (withError) {
-        // Rollback wallet if withdrawal insertion fails
         await supabase.from('wallets').update({ winning_balance: currentWinning }).eq('user_id', session.user.id);
         throw withError;
       }
@@ -165,9 +184,10 @@ export default function WalletPage() {
 
   const totalBalance = (Number(wallet?.deposit_balance) || 0) + (Number(wallet?.winning_balance) || 0) + (Number(wallet?.bonus_balance) || 0);
 
-  // Dynamic UPI Payment URL and QR Code
-  const upiPayUrl = `upi://pay?pa=${encodeURIComponent(ADMIN_UPI)}&pn=FIRE%20ARENA&am=${amount}&cu=INR&tn=FireArena%20Deposit`;
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiPayUrl)}&bgcolor=FFFFFF&color=000000&margin=8`;
+  // Dynamic UPI Payment URL and QR Code generated from active admin UPI
+  const upiPayUrl = `upi://pay?pa=${encodeURIComponent(adminUpi)}&pn=FIRE%20ARENA&am=${amount}&cu=INR&tn=FireArena%20Deposit`;
+  const generatedQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiPayUrl)}&bgcolor=FFFFFF&color=000000&margin=8`;
+  const finalQrUrl = customQrUrl || generatedQrCodeUrl;
 
   return (
     <div className="space-y-6 max-w-xl mx-auto">
@@ -198,7 +218,7 @@ export default function WalletPage() {
           <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-[#FFB800]/30">
             <span className="text-[10px] text-[#FFB800] uppercase font-bold block">Bonus Cash</span>
             <span className="text-base font-black text-[#FFB800] mt-0.5 block">₹{Number(wallet?.bonus_balance || 0).toFixed(2)}</span>
-            <span className="text-[9px] text-amber-400/80 block mt-1">Max 10% per match</span>
+            <span className="text-[9px] text-amber-400/80 block mt-1">Usable in Matches</span>
           </div>
         </div>
 
@@ -269,7 +289,7 @@ export default function WalletPage() {
             </span>
             <div className="inline-block p-3 bg-white rounded-2xl shadow-xl">
               <img
-                src={qrCodeUrl}
+                src={finalQrUrl}
                 alt="Dynamic UPI QR Code"
                 className="w-44 h-44 rounded-lg object-contain mx-auto"
               />
@@ -279,19 +299,19 @@ export default function WalletPage() {
             {/* Mobile 1-Tap UPI Pay Link */}
             <a
               href={upiPayUrl}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#FFB800] hover:bg-[#FFA500] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#FFB800] hover:bg-[#FFA500] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg hover:scale-105 active:scale-95"
             >
               <ExternalLink size={14} /> Open UPI App to Pay ₹{amount}
             </a>
 
-            {/* Copyable UPI ID */}
+            {/* Copyable Dynamic UPI ID */}
             <div className="pt-2 flex items-center justify-center gap-2 text-xs">
               <span className="text-slate-400">UPI ID:</span>
-              <span className="font-mono font-bold text-white">{ADMIN_UPI}</span>
+              <span className="font-mono font-bold text-white tracking-wide">{adminUpi}</span>
               <button
                 type="button"
                 onClick={handleCopyUPI}
-                className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold text-[#FFB800] flex items-center gap-1"
+                className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold text-[#FFB800] flex items-center gap-1 transition-all"
               >
                 {copied ? <CheckCircle2 size={12} className="text-[#00E676]" /> : <Copy size={12} />}
                 {copied ? 'Copied' : 'Copy'}
@@ -337,7 +357,7 @@ export default function WalletPage() {
           <button
             type="submit"
             disabled={submitting || utrNumber.length !== 12}
-            className="w-full py-3.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50"
+            className="w-full py-3.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50 hover:scale-[1.01]"
           >
             {submitting ? 'Verifying...' : 'Submit Deposit for Verification'}
           </button>
@@ -424,11 +444,11 @@ export default function WalletPage() {
                 </div>
                 <div className="text-right">
                   <div className={`font-black ${
-                    tx.type === 'deposit' || tx.type === 'match_winning' || tx.type === 'refund' || tx.type === 'pvp_winning'
+                    tx.type === 'deposit' || tx.type === 'match_winning' || tx.type === 'refund' || tx.type === 'pvp_winning' || tx.type === 'spin_reward'
                       ? 'text-[#00E676]'
                       : 'text-red-400'
                   }`}>
-                    {tx.type === 'deposit' || tx.type === 'match_winning' || tx.type === 'refund' || tx.type === 'pvp_winning' ? '+' : '-'}₹{tx.amount}
+                    {tx.type === 'deposit' || tx.type === 'match_winning' || tx.type === 'refund' || tx.type === 'pvp_winning' || tx.type === 'spin_reward' ? '+' : '-'}₹{tx.amount}
                   </div>
                   <span className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded ${
                     tx.status === 'completed' || tx.status === 'approved' ? 'bg-green-500/20 text-green-400' :
