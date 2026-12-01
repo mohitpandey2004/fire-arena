@@ -4,16 +4,99 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import { Flame, Users, Clock, ChevronRight, MessageCircle } from 'lucide-react';
 
+// Dedicated Live Tournament Countdown Component (Turns RED under 30 mins)
+function TournamentCountdown({ matchTime }: { matchTime: string }) {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+    isUrgent: boolean;
+    isLive: boolean;
+  }>({ days: 0, hours: 0, minutes: 0, seconds: 0, isUrgent: false, isLive: false });
+
+  useEffect(() => {
+    const updateTimer = () => {
+      const matchTimestamp = new Date(matchTime).getTime();
+      const now = Date.now();
+      const diff = matchTimestamp - now;
+
+      if (diff <= 0) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isUrgent: true, isLive: true });
+        return;
+      }
+
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+      // Under 30 minutes = turn RED & alert player
+      const isUrgent = diff <= 30 * 60 * 1000;
+
+      setTimeLeft({ days, hours, minutes, seconds, isUrgent, isLive: false });
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
+  }, [matchTime]);
+
+  if (timeLeft.isLive) {
+    return (
+      <span className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 animate-pulse shadow-md shadow-red-600/30">
+        <span className="w-2 h-2 rounded-full bg-white animate-ping" /> LIVE NOW
+      </span>
+    );
+  }
+
+  if (timeLeft.isUrgent) {
+    return (
+      <span className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500 text-red-400 text-[10px] font-black tracking-wider flex items-center gap-1.5 animate-pulse shadow-md shadow-red-500/20">
+        <Clock size={12} className="text-red-400 animate-spin" />
+        {timeLeft.minutes.toString().padStart(2, '0')}m {timeLeft.seconds.toString().padStart(2, '0')}s Left (Closing Soon!)
+      </span>
+    );
+  }
+
+  return (
+    <span className="px-2.5 py-1 rounded-lg bg-[#0B0E14] border border-white/10 text-[#FFB800] text-[10px] font-black tracking-wider flex items-center gap-1.5">
+      <Clock size={12} className="text-[#FFB800]" />
+      {timeLeft.days > 0 ? `${timeLeft.days}d ` : ''}
+      {timeLeft.hours.toString().padStart(2, '0')}h {timeLeft.minutes.toString().padStart(2, '0')}m {timeLeft.seconds.toString().padStart(2, '0')}s Left
+    </span>
+  );
+}
+
 export default function HomePage() {
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [recentWinners, setRecentWinners] = useState<any[]>([]);
+  const [tickerText, setTickerText] = useState<string>('');
+  const [whatsappUrl, setWhatsappUrl] = useState<string>('https://wa.me/919999999999?text=Hello%20Fire%20Arena%20Support');
   const [selectedMode, setSelectedMode] = useState('All');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadHomeData() {
       setLoading(true);
-      // Fetch tournaments
+
+      // 1. Fetch dynamic platform settings (Admin-controlled Marquee Ticker & WhatsApp Link)
+      try {
+        const { data: settings } = await supabase
+          .from('platform_settings')
+          .select('*')
+          .limit(1)
+          .maybeSingle();
+
+        if (settings) {
+          if (settings.ticker_text) setTickerText(settings.ticker_text);
+          if (settings.whatsapp_support_url) setWhatsappUrl(settings.whatsapp_support_url);
+        }
+      } catch (err) {
+        console.error('Settings load error:', err);
+      }
+
+      // 2. Fetch tournaments
       const { data: tourneys } = await supabase
         .from('tournaments')
         .select('*')
@@ -21,7 +104,7 @@ export default function HomePage() {
         .order('match_time', { ascending: true });
       if (tourneys) setTournaments(tourneys);
 
-      // Fetch recent winners from transactions
+      // 3. Fetch recent winners from transactions
       const { data: winners } = await supabase
         .from('transactions')
         .select('*, profiles(in_game_name)')
@@ -43,26 +126,31 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. Live Winner Ticker Bar (Supabase Transactions) */}
-      <div className="bg-[#151A23] border border-white/5 rounded-xl px-4 py-2 flex items-center gap-3 overflow-hidden">
-        <span className="px-2 py-0.5 rounded bg-[#FF4D00]/20 text-[#FF4D00] text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0">
-          <Flame size={12} /> Live Payouts
+      {/* 1. Dynamic Live Marquee Ticker Bar (Admin Editable + Winners Fallback) */}
+      <div className="bg-[#151A23] border border-white/5 rounded-xl px-3 py-2 flex items-center gap-3 overflow-hidden shadow-lg">
+        <span className="px-2.5 py-1 rounded bg-[#FF4D00]/20 text-[#FF4D00] text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0">
+          <Flame size={12} className="animate-pulse" /> Live Notice
         </span>
-        <div className="text-xs text-slate-300 truncate">
-          {recentWinners.length > 0 ? (
-            recentWinners.map((w, idx) => (
-              <span key={w.id || idx} className="mr-4">
-                🏆 <span className="font-bold text-white">{w.profiles?.in_game_name || 'Player'}</span> won <span className="font-bold text-[#FFB800]">₹{w.amount}</span> ({w.description})
-              </span>
-            ))
-          ) : (
-            <span>🏆 <strong className="text-white">Rohit_FF</strong> won <strong className="text-[#FFB800]">₹350</strong> in Bermuda Squad • 🏆 <strong className="text-white">Shadow_Ninja</strong> won <strong className="text-[#FFB800]">₹180</strong> in 1v1 PvP</span>
-          )}
+        <div className="flex-1 overflow-hidden">
+          <marquee scrollamount="5" className="text-xs text-slate-300 font-medium">
+            {tickerText ? (
+              <span className="font-bold text-white tracking-wide mr-8">{tickerText}</span>
+            ) : recentWinners.length > 0 ? (
+              recentWinners.map((w, idx) => (
+                <span key={w.id || idx} className="mr-6">
+                  🏆 <span className="font-bold text-white">{w.profiles?.in_game_name || 'Player'}</span> won{' '}
+                  <span className="font-bold text-[#FFB800]">₹{w.amount}</span> ({w.description})
+                </span>
+              ))
+            ) : (
+              <span>⚡ Welcome to Fire Arena! Daily Custom Tournaments, 1v1 PvP Battles, and Instant UPI Payouts Live Now!</span>
+            )}
+          </marquee>
         </div>
       </div>
 
       {/* 2. Top Promotional Banner Slider */}
-      <div className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#1E1428] via-[#1A1A2E] to-[#121B28] border border-white/10 p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
+      <div className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#1E1428] via-[#1A1A2E] to-[#121B28] border border-white/10 p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
         <div className="space-y-2 text-center md:text-left">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFB800]/20 text-[#FFB800] text-xs font-black uppercase tracking-wide">
             👑 VIP PASS BENEFIT
@@ -74,7 +162,7 @@ export default function HomePage() {
             Prize Pool ₹10,000 • Free Entry for VIP Members • Automatic Room ID Distribution
           </p>
         </div>
-        <Link href="/challenges?tab=vip" className="px-6 py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black uppercase tracking-wider rounded-xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center gap-2">
+        <Link href="/challenges?tab=vip" className="px-6 py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black uppercase tracking-wider rounded-xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center gap-2 shrink-0">
           EXPLORE VIP PASS <ChevronRight size={18} />
         </Link>
       </div>
@@ -96,7 +184,7 @@ export default function HomePage() {
         ))}
       </div>
 
-      {/* 4. Tournament Grid (From Supabase) */}
+      {/* 4. Tournament Grid (From Supabase with Live Red-Warning Countdown) */}
       {loading ? (
         <div className="text-center py-12 text-slate-400 text-sm">Loading Live Esports Tournaments...</div>
       ) : filteredTournaments.length === 0 ? (
@@ -106,7 +194,7 @@ export default function HomePage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredTournaments.map((t) => (
-            <div key={t.id} className="bg-[#151A23] border border-white/5 hover:border-[#FF4D00]/50 transition-all rounded-2xl overflow-hidden flex flex-col group">
+            <div key={t.id} className="bg-[#151A23] border border-white/5 hover:border-[#FF4D00]/50 transition-all rounded-2xl overflow-hidden flex flex-col group shadow-xl">
               <div className="p-4 bg-gradient-to-br from-[#1C2333] to-[#121620] border-b border-white/5 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-[#FF4D00] px-2 py-0.5 rounded bg-[#FF4D00]/10 border border-[#FF4D00]/20">
@@ -153,14 +241,12 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="pt-2 flex items-center justify-between gap-3 border-t border-white/5">
-                  <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Clock size={14} className="text-[#FFB800]" />
-                    {new Date(t.match_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
+                {/* Match Time & Live Countdown Button Area */}
+                <div className="pt-2 flex items-center justify-between gap-2 border-t border-white/5">
+                  <TournamentCountdown matchTime={t.match_time} />
                   <Link
                     href={`/tournament/${t.id}`}
-                    className="px-5 py-2.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/20 flex items-center gap-1"
+                    className="px-4 py-2 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/20 flex items-center gap-1 shrink-0 hover:scale-105 active:scale-95"
                   >
                     JOIN MATCH
                   </Link>
@@ -171,15 +257,15 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Floating WhatsApp Support Button */}
+      {/* Floating Dynamic WhatsApp Support / Group Button */}
       <a
-        href="https://wa.me/919999999999?text=Hello%20Fire%20Arena%20Support"
+        href={whatsappUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-30 w-12 h-12 rounded-full bg-[#25D366] text-black flex items-center justify-center shadow-xl shadow-[#25D366]/30 hover:scale-105 transition-all"
-        title="WhatsApp Support"
+        className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-30 w-12 h-12 rounded-full bg-[#25D366] text-black flex items-center justify-center shadow-xl shadow-[#25D366]/40 hover:scale-110 active:scale-95 transition-all"
+        title="Join WhatsApp Community"
       >
-        <MessageCircle size={24} className="fill-black text-[#25D366]" />
+        <MessageCircle size={26} className="fill-black text-[#25D366]" />
       </a>
     </div>
   );
