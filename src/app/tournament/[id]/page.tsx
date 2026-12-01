@@ -19,7 +19,6 @@ export default function TournamentDetailPage() {
   const [teamName, setTeamName] = useState('');
   const [userProfile, setUserProfile] = useState<{ in_game_name?: string; free_fire_uid?: string } | null>(null);
 
-  // 4 Player slots (Player 1 is Leader/User, Players 2-4 for Squad, Player 2 for Duo)
   const [players, setPlayers] = useState([
     { ign: '', ff_uid: '', label: 'Player 1 (Leader / You)' },
     { ign: '', ff_uid: '', label: 'Player 2 (Teammate)' },
@@ -29,7 +28,7 @@ export default function TournamentDetailPage() {
 
   useEffect(() => {
     async function loadData() {
-      // 1. Logged-in user profile fetch karein taaki Player 1 me auto-fill ho jaye
+      // 1. Current user profile for auto-fill
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user) {
         const { data: prof } = await supabase
@@ -48,7 +47,7 @@ export default function TournamentDetailPage() {
         }
       }
 
-      // 2. Load Tournament details
+      // 2. Tournament details
       const { data: t } = await supabase
         .from('tournaments')
         .select('*')
@@ -56,7 +55,7 @@ export default function TournamentDetailPage() {
         .single();
       if (t) setTournament(t);
 
-      // 3. Load Registered Participants
+      // 3. Registered participants
       const { data: regs } = await supabase
         .from('tournament_registrations')
         .select('*, profiles(in_game_name, free_fire_uid)')
@@ -69,7 +68,6 @@ export default function TournamentDetailPage() {
     loadData();
   }, [tournamentId]);
 
-  // Game mode ke hisab se player count (Squad = 4, Duo = 2, Solo = 1)
   const getRequiredCount = () => {
     const mode = (tournament?.game_mode || 'Solo').toLowerCase();
     if (mode === 'squad') return 4;
@@ -83,7 +81,6 @@ export default function TournamentDetailPage() {
       router.push('/auth');
       return;
     }
-
     setModalError('');
     setShowJoinModal(true);
   };
@@ -100,13 +97,11 @@ export default function TournamentDetailPage() {
     setModalError('');
     const requiredCount = getRequiredCount();
 
-    // Duo ya Squad me Team Name required hai
     if (requiredCount > 1 && !teamName.trim()) {
       setModalError('Kripya Team Name enter karein (e.g. Team Venom).');
       return;
     }
 
-    // Har required player ka Game Name aur Free Fire UID check karein
     for (let i = 0; i < requiredCount; i++) {
       const p = players[i];
       if (!p.ign.trim()) {
@@ -162,7 +157,15 @@ export default function TournamentDetailPage() {
   const requiredCount = getRequiredCount();
   const slotsLeft = tournament.max_slots - (tournament.joined_slots || 0);
   const isFull = (tournament.joined_slots || 0) >= tournament.max_slots;
+  const isLive = tournament.status === 'live';
+  const isEnded = tournament.status === 'completed' || tournament.status === 'cancelled';
   const notEnoughSlots = slotsLeft < requiredCount;
+
+  // Dynamic Prize Calculation from actual tournament prize pool
+  const prizePool = Number(tournament.prize_pool) || 0;
+  const rank1Prize = Math.round(prizePool * 0.60);
+  const rank2Prize = Math.round(prizePool * 0.25);
+  const rank3Prize = Math.max(0, prizePool - rank1Prize - rank2Prize);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -170,9 +173,16 @@ export default function TournamentDetailPage() {
       <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 relative overflow-hidden">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
-            <span className="text-[10px] font-black uppercase tracking-wider text-[#FF4D00] px-2 py-0.5 rounded bg-[#FF4D00]/10 border border-[#FF4D00]/20">
-              {tournament.map_name} • {tournament.game_mode} ({requiredCount} {requiredCount > 1 ? 'Players/Team' : 'Player'})
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wider text-[#FF4D00] px-2 py-0.5 rounded bg-[#FF4D00]/10 border border-[#FF4D00]/20">
+                {tournament.map_name} • {tournament.game_mode} ({requiredCount} {requiredCount > 1 ? 'Players/Team' : 'Player'})
+              </span>
+              {isLive && (
+                <span className="text-[10px] font-black uppercase tracking-wider text-red-400 px-2 py-0.5 rounded bg-red-500/10 border border-red-500/20 animate-pulse">
+                  🔴 LIVE NOW
+                </span>
+              )}
+            </div>
             <h1 className="text-2xl font-black text-white mt-2">{tournament.title}</h1>
             <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
               <Clock size={13} className="text-[#FFB800]" /> Match Time: {new Date(tournament.match_time).toLocaleString()}
@@ -201,19 +211,45 @@ export default function TournamentDetailPage() {
           </div>
         </div>
 
-        {/* Join Button */}
+        {/* Join / Status Button */}
         <div className="mt-6">
-          <button
-            onClick={handleOpenJoin}
-            disabled={joining || isFull || notEnoughSlots}
-            className="w-full py-4 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isFull
-              ? 'MATCH SLOTS FULL'
-              : notEnoughSlots
-              ? `ONLY ${slotsLeft} SLOTS LEFT (NEEDS ${requiredCount})`
-              : `JOIN MATCH (${requiredCount} ${requiredCount === 4 ? 'SQUAD' : requiredCount === 2 ? 'DUO' : 'SOLO'} SLOTS)`}
-          </button>
+          {isLive ? (
+            <button
+              onClick={() => setActiveTab('stream')}
+              className="w-full py-4 bg-gradient-to-r from-red-600 to-rose-700 hover:brightness-110 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-red-600/30 transition-all flex items-center justify-center gap-2 animate-pulse"
+            >
+              🔴 MATCH IS LIVE • WATCH STREAM (REGISTRATION CLOSED)
+            </button>
+          ) : isEnded ? (
+            <button
+              disabled
+              className="w-full py-4 bg-slate-800 text-slate-500 font-black text-sm uppercase tracking-wider rounded-2xl cursor-not-allowed"
+            >
+              MATCH COMPLETED
+            </button>
+          ) : isFull ? (
+            <button
+              disabled
+              className="w-full py-4 bg-slate-800 text-slate-500 font-black text-sm uppercase tracking-wider rounded-2xl cursor-not-allowed"
+            >
+              MATCH SLOTS FULL ({tournament.joined_slots}/{tournament.max_slots})
+            </button>
+          ) : notEnoughSlots ? (
+            <button
+              disabled
+              className="w-full py-4 bg-slate-800 text-amber-500 font-black text-sm uppercase tracking-wider rounded-2xl cursor-not-allowed"
+            >
+              ONLY {slotsLeft} SLOTS LEFT (NEEDS {requiredCount})
+            </button>
+          ) : (
+            <button
+              onClick={handleOpenJoin}
+              disabled={joining}
+              className="w-full py-4 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-[#FF4D00]/30 transition-all flex items-center justify-center gap-2"
+            >
+              {joining ? 'Processing...' : `JOIN MATCH (${requiredCount} ${requiredCount === 4 ? 'SQUAD' : requiredCount === 2 ? 'DUO' : 'SOLO'} SLOTS)`}
+            </button>
+          )}
         </div>
       </div>
 
@@ -250,14 +286,45 @@ export default function TournamentDetailPage() {
         </div>
       )}
 
+      {/* DYNAMIC PRIZE DISTRIBUTION */}
       {activeTab === 'prizes' && (
-        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-6 space-y-3">
-          <h3 className="font-bold text-white text-base mb-2">Rank Breakdown</h3>
+        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-6 space-y-4">
+          <div className="flex justify-between items-center border-b border-white/5 pb-3">
+            <h3 className="font-bold text-white text-base">Rank & Bounty Breakdown</h3>
+            <span className="text-xs font-mono text-[#FFB800] bg-[#FFB800]/10 px-2 py-0.5 rounded font-bold">
+              Total Pool: ₹{prizePool}
+            </span>
+          </div>
+
           <div className="divide-y divide-white/5 text-sm">
-            <div className="flex justify-between py-2"><span className="text-slate-300">Rank #1 (Booyah)</span><span className="font-bold text-[#FFB800]">₹1,200</span></div>
-            <div className="flex justify-between py-2"><span className="text-slate-300">Rank #2</span><span className="font-bold text-white">₹600</span></div>
-            <div className="flex justify-between py-2"><span className="text-slate-300">Rank #3</span><span className="font-bold text-white">₹300</span></div>
-            <div className="flex justify-between py-2"><span className="text-slate-300">Per Kill Bounty</span><span className="font-bold text-[#00E676]">₹{tournament.per_kill_reward} per kill</span></div>
+            <div className="flex justify-between py-2.5 items-center">
+              <span className="text-slate-300 flex items-center gap-2">
+                <span className="text-base">🥇</span> Rank #1 (Booyah Champion)
+              </span>
+              <span className="font-black text-[#FFB800] text-base">₹{rank1Prize}</span>
+            </div>
+            {rank2Prize > 0 && (
+              <div className="flex justify-between py-2.5 items-center">
+                <span className="text-slate-300 flex items-center gap-2">
+                  <span className="text-base">🥈</span> Rank #2 (Runner Up)
+                </span>
+                <span className="font-bold text-white">₹{rank2Prize}</span>
+              </div>
+            )}
+            {rank3Prize > 0 && (
+              <div className="flex justify-between py-2.5 items-center">
+                <span className="text-slate-300 flex items-center gap-2">
+                  <span className="text-base">🥉</span> Rank #3
+                </span>
+                <span className="font-bold text-white">₹{rank3Prize}</span>
+              </div>
+            )}
+            <div className="flex justify-between py-2.5 items-center">
+              <span className="text-slate-300 flex items-center gap-2">
+                <span className="text-base">🎯</span> Per Kill Bounty Reward
+              </span>
+              <span className="font-bold text-[#00E676]">₹{tournament.per_kill_reward} per kill</span>
+            </div>
           </div>
         </div>
       )}
