@@ -63,6 +63,7 @@ export default function AdminPage() {
     rules: 'Strict mobile only. Emulators, iPad, and script hacks are strictly banned.',
   });
 
+  const [adminStage, setAdminStage] = useState<'upcoming' | 'live' | 'completed' | 'cancelled'>('upcoming');
   const [roomCredsSaved, setRoomCredsSaved] = useState<{ [id: string]: any }>({});
   const [roomCreds, setRoomCreds] = useState<{ [id: string]: { roomId: string; roomPass: string; streamUrl: string } }>({});
   const [banUid, setBanUid] = useState('');
@@ -1033,8 +1034,27 @@ export default function AdminPage() {
               { key: 'live', label: '🔴 Live', hint: 'Declare the result when the match ends', list: tournaments.filter((t) => t.status === 'live' || t.status === 'result_pending') },
               { key: 'completed', label: '✅ Completed', hint: 'Result declared and prizes paid', list: tournaments.filter((t) => t.status === 'completed') },
               { key: 'cancelled', label: '🚫 Not Held', hint: 'Cancelled matches (reason shown to players)', list: tournaments.filter((t) => t.status === 'cancelled') },
-            ].map((sec) => (
+            ].map((sec, _i, all) => (
+              sec.key !== adminStage ? null : (
               <React.Fragment key={sec.key}>
+                {/* Stage tabs */}
+                <div className="grid grid-cols-4 gap-2">
+                  {all.map((x) => (
+                    <button
+                      key={x.key}
+                      onClick={() => setAdminStage(x.key as any)}
+                      className={`py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all border ${
+                        adminStage === x.key
+                          ? 'bg-[#FF4D00] text-black border-[#FF4D00] shadow-lg shadow-[#FF4D00]/25'
+                          : 'bg-[#151A23] text-slate-400 border-white/5'
+                      }`}
+                    >
+                      <span className="block text-sm leading-none mb-0.5">{x.label.split(' ')[0]}</span>
+                      {x.label.split(' ').slice(1).join(' ')}
+                      <span className="block text-[10px] opacity-80">({x.list.length})</span>
+                    </button>
+                  ))}
+                </div>
                 <div className="flex items-center justify-between pt-3">
                   <div>
                     <h3 className="text-sm font-black text-white uppercase tracking-wider">{sec.label} ({sec.list.length})</h3>
@@ -1177,6 +1197,7 @@ export default function AdminPage() {
               </div>
                 ))}
               </React.Fragment>
+              )
             ))}
           </div>
         </div>
