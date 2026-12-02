@@ -5,69 +5,95 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { Flame, Users, Clock, ChevronRight, MessageCircle, Trophy } from 'lucide-react';
 
+function CountdownText({ t }: { t: any }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (t.status !== 'upcoming') return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [t.status]);
+
+  let text = '';
+  let isUrgent = false;
+  const diff = new Date(t.match_time).getTime() - now;
+  if (t.status === 'completed') text = 'Match Completed';
+  else if (t.status === 'cancelled') text = 'Match Not Held';
+  else if (t.status === 'live' || t.status === 'result_pending') { text = '🔴 MATCH LIVE'; isUrgent = true; }
+  else if (diff <= 0) { text = 'Waiting for admin to start'; isUrgent = true; }
+  else {
+    const hours = Math.floor(diff / 3600000);
+    const minutes = Math.floor((diff % 3600000) / 60000);
+    const seconds = Math.floor((diff % 60000) / 1000);
+    isUrgent = diff < 30 * 60 * 1000;
+    text = `${hours > 0 ? `${hours}h ` : ''}${minutes}m ${seconds}s Left`;
+  }
+  return (
+    <>
+      <Clock size={14} className={isUrgent ? 'text-red-500 animate-pulse' : 'text-[#FFB800]'} />
+      <span className={`text-xs font-black ${isUrgent ? 'text-red-400 animate-pulse' : 'text-slate-300'}`}>{text}</span>
+    </>
+  );
+}
+
 export default function HomePage() {
   const router = useRouter();
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [tickerText, setTickerText] = useState('');
   const [whatsappUrl, setWhatsappUrl] = useState('https://chat.whatsapp.com/G4Y7s196JgI19Y2b9h15jX');
-  const [countdowns, setCountdowns] = useState<{ [id: string]: { text: string; isUrgent: boolean } }>({});
   const [loading, setLoading] = useState(true);
   const [stage, setStage] = useState<'upcoming' | 'live' | 'completed' | 'cancelled'>('upcoming');
   const [myJoined, setMyJoined] = useState<Set<string>>(new Set());
   const [winners, setWinners] = useState<{ [tid: string]: any[] }>({});
-  const [nowTick, setNowTick] = useState(Date.now());
 
   const loadTournaments = async () => {
-    // Matches the admin did not start within 5 minutes of match time become "Not Held"
-    await supabase.rpc('auto_cancel_overdue_tournaments');
-
-    const { data: tList } = await supabase
-      .from('tournaments')
-      .select('*')
-      .order('match_time', { ascending: true });
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session?.user) {
-      const { data: mine } = await supabase
-        .from('tournament_registrations')
-        .select('tournament_id')
-        .eq('user_id', session.user.id);
-      setMyJoined(new Set((mine || []).map((r: any) => r.tournament_id)));
-    } else {
-      setMyJoined(new Set());
-    }
+    // Everything starts together; auto "Not Held" check runs first only for the match list
+    const [tRes, sessRes] = await Promise.all([
+      Promise.resolve(supabase.rpc('auto_cancel_overdue_tournaments')).then(() =>
+        supabase.from('tournaments').select('*').order('match_time', { ascending: true })
+      ),
+      supabase.auth.getSession(),
+    ]);
+    const tList = tRes.data;
+    const session = sessRes.data.session;
 
     if (tList) {
       setTournaments(tList);
+      setLoading(false);
+    }
 
-      // Winners of completed matches
-      const doneIds = tList.filter((t: any) => t.status === 'completed').map((t: any) => t.id);
-      if (doneIds.length > 0) {
-        const { data: regs } = await supabase
-          .from('tournament_registrations')
-          .select('tournament_id, user_id, team_name, placement_rank, winning_cash_earned')
-          .in('tournament_id', doneIds)
-          .gt('winning_cash_earned', 0);
-        if (regs && regs.length > 0) {
-          const ids = Array.from(new Set(regs.map((r: any) => r.user_id)));
-          const { data: profs } = await supabase.from('profiles').select('id, in_game_name, full_name').in('id', ids);
-          const names: { [id: string]: string } = {};
-          (profs || []).forEach((p: any) => { names[p.id] = p.in_game_name || p.full_name || 'Player'; });
-          const grouped: { [tid: string]: any[] } = {};
-          regs.forEach((r: any) => {
-            (grouped[r.tournament_id] = grouped[r.tournament_id] || []).push({ ...r, name: names[r.user_id] || 'Player' });
-          });
-          Object.values(grouped).forEach((arr) => arr.sort((a, b) => (a.placement_rank || 99) - (b.placement_rank || 99)));
-          setWinners(grouped);
-        }
-      }
+    const doneIds = (tList || []).filter((t: any) => t.status === 'completed').map((t: any) => t.id);
+
+    const [mineRes, regsRes] = await Promise.all([
+      session?.user
+        ? supabase.from('tournament_registrations').select('tournament_id').eq('user_id', session.user.id)
+        : Promise.resolve({ data: [] as any[] }),
+      doneIds.length > 0
+        ? supabase
+            .from('tournament_registrations')
+            .select('tournament_id, user_id, team_name, placement_rank, winning_cash_earned')
+            .in('tournament_id', doneIds)
+            .gt('winning_cash_earned', 0)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+    setMyJoined(new Set(((mineRes as any).data || []).map((r: any) => r.tournament_id)));
+
+    const regs: any[] = (regsRes as any).data || [];
+    if (regs.length > 0) {
+      const ids = Array.from(new Set(regs.map((r: any) => r.user_id)));
+      const { data: profs } = await supabase.from('profiles').select('id, in_game_name, full_name').in('id', ids);
+      const names: { [id: string]: string } = {};
+      (profs || []).forEach((p: any) => { names[p.id] = p.in_game_name || p.full_name || 'Player'; });
+      const grouped: { [tid: string]: any[] } = {};
+      regs.forEach((r: any) => {
+        (grouped[r.tournament_id] = grouped[r.tournament_id] || []).push({ ...r, name: names[r.user_id] || 'Player' });
+      });
+      Object.values(grouped).forEach((arr) => arr.sort((x, y) => (x.placement_rank || 99) - (y.placement_rank || 99)));
+      setWinners(grouped);
     }
   };
 
   useEffect(() => {
-    async function loadHome() {
-      await loadTournaments();
-
-      // Settings (Ticker & WhatsApp)
+    async function loadSettings() {
       try {
         const { data: sett } = await supabase
           .from('platform_settings')
@@ -81,56 +107,15 @@ export default function HomePage() {
       } catch (err) {
         // fallback to defaults
       }
-
-      setLoading(false);
     }
-    loadHome();
+    loadSettings();
+    loadTournaments().finally(() => setLoading(false));
 
     // refresh every minute so stages change without reloading
     const refresh = setInterval(loadTournaments, 60000);
     return () => clearInterval(refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Update countdowns every second
-  useEffect(() => {
-    if (tournaments.length === 0) return;
-
-    const interval = setInterval(() => {
-      const now = new Date().getTime();
-      const updated: { [id: string]: { text: string; isUrgent: boolean } } = {};
-
-      tournaments.forEach((t) => {
-        const matchTime = new Date(t.match_time).getTime();
-        const diff = matchTime - now;
-
-        if (t.status === 'completed') {
-          updated[t.id] = { text: 'Match Completed', isUrgent: false };
-        } else if (t.status === 'cancelled') {
-          updated[t.id] = { text: 'Match Not Held', isUrgent: false };
-        } else if (t.status === 'live') {
-          updated[t.id] = { text: '🔴 MATCH LIVE', isUrgent: true };
-        } else if (diff <= 0) {
-          updated[t.id] = { text: 'Waiting for admin to start', isUrgent: true };
-        } else {
-          const hours = Math.floor(diff / (1000 * 60 * 60));
-          const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-          const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-          const isUrgent = diff < 30 * 60 * 1000; // < 30 min
-
-          updated[t.id] = {
-            text: `${hours > 0 ? `${hours}h ` : ''}${minutes}m ${seconds}s Left`,
-            isUrgent,
-          };
-        }
-      });
-
-      setCountdowns(updated);
-      setNowTick(now);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [tournaments]);
 
   const sections = [
     { key: 'upcoming', title: 'Upcoming', icon: '⏳', list: tournaments.filter((t) => t.status === 'upcoming'), empty: 'No upcoming matches right now.' },
@@ -206,12 +191,11 @@ export default function HomePage() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {sec.list.map((t) => {
-            const cd = countdowns[t.id];
             const isLive = t.status === 'live';
             const isEnded = t.status === 'completed' || t.status === 'cancelled';
             const isFull = (t.joined_slots || 0) >= t.max_slots;
             const joined = myJoined.has(t.id);
-            const isClosed = t.status === 'upcoming' && new Date(t.match_time).getTime() <= nowTick;
+            const isClosed = t.status === 'upcoming' && new Date(t.match_time).getTime() <= Date.now();
 
             return (
               <div
@@ -294,10 +278,7 @@ export default function HomePage() {
                 {/* Action / Countdown */}
                 <div className="pt-2 flex items-center justify-between gap-3 border-t border-white/5">
                   <div className="flex items-center gap-1.5">
-                    <Clock size={14} className={cd?.isUrgent ? 'text-red-500 animate-pulse' : 'text-[#FFB800]'} />
-                    <span className={`text-xs font-black ${cd?.isUrgent ? 'text-red-400 animate-pulse' : 'text-slate-300'}`}>
-                      {cd?.text || 'Loading...'}
-                    </span>
+                    <CountdownText t={t} />
                   </div>
 
                   {isLive ? (
