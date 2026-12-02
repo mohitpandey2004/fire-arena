@@ -6,6 +6,7 @@ import { Trophy, Copy, Check, ShieldAlert, Clock, AlertTriangle, X } from 'lucid
 export default function MyMatchesPage() {
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [creds, setCreds] = useState<{ [tid: string]: { room_id: string; room_password: string } }>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showDispute, setShowDispute] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<any>(null);
@@ -24,7 +25,20 @@ export default function MyMatchesPage() {
           .select('*, tournaments(*)')
           .eq('user_id', session.user.id)
           .order('created_at', { ascending: false });
-        if (data) setRegistrations(data);
+        if (data) {
+          setRegistrations(data);
+          // Room credentials: database only returns them for matches this player joined
+          const ids = data.map((r: any) => r.tournament_id);
+          if (ids.length > 0) {
+            const { data: rc } = await supabase
+              .from('tournament_room_credentials')
+              .select('tournament_id, room_id, room_password')
+              .in('tournament_id', ids);
+            const m: { [tid: string]: any } = {};
+            (rc || []).forEach((r: any) => { m[r.tournament_id] = r; });
+            setCreds(m);
+          }
+        }
       }
       setLoading(false);
     }
@@ -78,7 +92,8 @@ export default function MyMatchesPage() {
         <div className="space-y-4">
           {registrations.map((reg) => {
             const t = reg.tournaments;
-            const hasRoomCreds = t?.room_id && t?.room_password;
+            const rc = creds[reg.tournament_id];
+            const hasRoomCreds = !!(rc?.room_id && rc?.room_password && (t?.status === 'live' || t?.status === 'upcoming'));
             return (
               <div key={reg.id} className="bg-[#151A23] border border-white/10 rounded-3xl p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
@@ -89,9 +104,9 @@ export default function MyMatchesPage() {
                     <h3 className="text-lg font-bold text-white mt-1">{t?.title}</h3>
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                    t?.status === 'live' ? 'bg-red-500/20 text-red-400 border border-red-500/40 animate-pulse' : 'bg-blue-500/20 text-blue-400'
+                    t?.status === 'live' ? 'bg-red-500/20 text-red-400 border border-red-500/40 animate-pulse' : t?.status === 'completed' ? 'bg-emerald-500/20 text-emerald-400' : t?.status === 'cancelled' ? 'bg-red-900/40 text-red-300' : 'bg-blue-500/20 text-blue-400'
                   }`}>
-                    {t?.status === 'live' ? '🔴 LIVE NOW' : 'UPCOMING'}
+                    {t?.status === 'live' || t?.status === 'result_pending' ? '🔴 LIVE NOW' : t?.status === 'completed' ? '✅ COMPLETED' : t?.status === 'cancelled' ? '🚫 NOT HELD' : 'UPCOMING'}
                   </span>
                 </div>
 
@@ -103,19 +118,19 @@ export default function MyMatchesPage() {
                         ✔ Custom Room Credentials Unlocked
                       </span>
                       <div className="flex items-center gap-4 mt-1 font-mono text-sm">
-                        <span>Room ID: <strong className="text-white text-base">{t.room_id}</strong></span>
-                        <span>Password: <strong className="text-[#FFB800] text-base">{t.room_password}</strong></span>
+                        <span>Room ID: <strong className="text-white text-base">{rc.room_id}</strong></span>
+                        <span>Password: <strong className="text-[#FFB800] text-base">{rc.room_password}</strong></span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => copyCreds(t.room_id, `id_${t.id}`)}
+                        onClick={() => copyCreds(rc.room_id, `id_${t.id}`)}
                         className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white flex items-center gap-1"
                       >
                         {copiedId === `id_${t.id}` ? <Check size={13} className="text-[#00E676]" /> : <Copy size={13} />} Copy ID
                       </button>
                       <button
-                        onClick={() => copyCreds(t.room_password, `pass_${t.id}`)}
+                        onClick={() => copyCreds(rc.room_password, `pass_${t.id}`)}
                         className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white flex items-center gap-1"
                       >
                         {copiedId === `pass_${t.id}` ? <Check size={13} className="text-[#00E676]" /> : <Copy size={13} />} Copy Pass
@@ -124,7 +139,7 @@ export default function MyMatchesPage() {
                   </div>
                 ) : (
                   <div className="bg-[#0B0E14] p-3 rounded-xl border border-white/5 text-xs text-slate-400 flex items-center gap-2">
-                    <Clock size={14} className="text-[#FFB800]" /> Room ID and Password will be unlocked 15 minutes before the match starts.
+                    <Clock size={14} className="text-[#FFB800]" /> Room ID aur Password tab dikhenge jab admin match ko Live karega.
                   </div>
                 )}
 
