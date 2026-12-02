@@ -13,7 +13,7 @@ export default function WalletPage() {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [profile, setProfile] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<'balances' | 'add' | 'withdraw'>('balances');
-  const [amount, setAmount] = useState('100');
+  const [amount, setAmount] = useState('50');
   const [utrNumber, setUtrNumber] = useState('');
   const [screenshotUrl, setScreenshotUrl] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('200');
@@ -86,6 +86,10 @@ export default function WalletPage() {
     e.preventDefault();
     if (utrNumber.trim().length !== 12) {
       alert('Please enter a valid 12-digit UPI UTR number.');
+      return;
+    }
+    if (!Number.isFinite(Number(amount)) || Number(amount) < 10) {
+      alert('Minimum deposit amount is ₹10.');
       return;
     }
     setSubmitting(true);
@@ -274,8 +278,8 @@ export default function WalletPage() {
           {/* Quick Amount Chips */}
           <div className="space-y-2">
             <span className="text-xs text-slate-300 font-bold block">Select Deposit Amount</span>
-            <div className="grid grid-cols-4 gap-2">
-              {['50', '100', '200', '500'].map((amt) => (
+            <div className="grid grid-cols-5 gap-2">
+              {['10', '50', '100', '200', '500'].map((amt) => (
                 <button
                   type="button"
                   key={amt}
@@ -288,6 +292,20 @@ export default function WalletPage() {
                 </button>
               ))}
             </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">Ya apna amount (Min ₹10)</span>
+              <input
+                type="number"
+                min="10"
+                inputMode="numeric"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))}
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white font-bold"
+              />
+            </div>
+            {Number(amount) < 10 && (
+              <p className="text-[11px] text-red-400">Minimum deposit ₹10 hai.</p>
+            )}
           </div>
 
           {/* Dynamic UPI QR Code Card */}
@@ -368,7 +386,7 @@ export default function WalletPage() {
 
           <button
             type="submit"
-            disabled={submitting || utrNumber.length !== 12}
+            disabled={submitting || utrNumber.length !== 12 || Number(amount) < 10}
             className="w-full py-3.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50 hover:scale-[1.01]"
           >
             {submitting ? 'Verifying...' : 'Submit Deposit for Verification'}
