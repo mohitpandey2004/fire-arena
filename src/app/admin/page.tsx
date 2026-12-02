@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   ShieldAlert, RefreshCw, Check, X, ShieldX, Plus, Trophy, Award,
   AlertTriangle, Radio, Users, CheckCircle2, DollarSign, Calendar,
-  Search, Copy, ExternalLink, Settings, Edit2, Trash2, ArrowDownCircle, ArrowUpCircle, Clock
+  Search, Copy, ExternalLink, Settings, Edit2, Trash2, ArrowDownCircle, ArrowUpCircle, Clock, Upload, Ban
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -36,6 +36,10 @@ export default function AdminPage() {
   const [resultsData, setResultsData] = useState<{ [regId: string]: { kills: number; rank: number; winnings: number } }>({});
   const [declaring, setDeclaring] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [settingsId, setSettingsId] = useState<string>('global');
+  const [qrUrl, setQrUrl] = useState<string>('');
+  const [uploadingQr, setUploadingQr] = useState(false);
 
   const [settings, setSettings] = useState({
     admin_upi: '8102584930@pthdfc',
@@ -55,6 +59,7 @@ export default function AdminPage() {
     max_slots: '48',
     match_time: '',
     is_vip_only: false,
+    status: 'upcoming',
     rules: 'Strict mobile only. Emulators, iPad, and script hacks are strictly banned.',
   });
 
@@ -130,12 +135,14 @@ export default function AdminPage() {
     if (bList) setBlacklist(bList);
 
     // 7. Settings
-    const { data: sett } = await supabase.from('platform_settings').select('*').limit(1).single();
+    const { data: sett } = await supabase.from('platform_settings').select('*').limit(1).maybeSingle();
     if (sett) {
+      if (sett.id) setSettingsId(String(sett.id));
+      setQrUrl(sett.admin_qr_url || '');
       setSettings({
-        admin_upi: sett.admin_upi || sett.upi_id || '8102584930@pthdfc',
-        whatsapp_url: sett.whatsapp_url || '',
-        ticker_text: sett.ticker_text || sett.live_payout_ticker || '',
+        admin_upi: sett.admin_upi || '8102584930@pthdfc',
+        whatsapp_url: sett.whatsapp_group_url || '',
+        ticker_text: sett.ticker_text || '',
       });
     }
 
@@ -148,27 +155,67 @@ export default function AdminPage() {
     setTimeout(() => setCopiedUpi(null), 2000);
   };
 
+  // Finds the player's own "Processing" ledger line for this withdrawal
+  const findPendingWithdrawalTx = async (withItem: any) => {
+    const { data: txs } = await supabase
+      .from('transactions')
+      .select('id, created_at')
+      .eq('user_id', withItem.user_id)
+      .eq('type', 'withdrawal')
+      .eq('status', 'pending')
+      .eq('amount', withItem.amount);
+    if (!txs || txs.length === 0) return null;
+    const target = new Date(withItem.created_at).getTime();
+    txs.sort((a: any, b: any) =>
+      Math.abs(new Date(a.created_at).getTime() - target) - Math.abs(new Date(b.created_at).getTime() - target)
+    );
+    return txs[0];
+  };
+
   const handleWithdrawalAction = async (withItem: any, action: 'paid' | 'rejected') => {
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const newStatus = action === 'paid' ? 'paid' : 'rejected';
+
+      // Claim the request first (only if still pending) so it can never be processed twice
+      const { data: claimed, error: updErr } = await supabase
+        .from('withdrawals')
+        .update({
+          status: newStatus,
+          reviewed_at: new Date().toISOString(),
+          reviewed_by: session?.user.id || null,
+        })
+        .eq('id', withItem.id)
+        .eq('status', 'pending')
+        .select('id');
+
+      if (updErr) throw updErr;
+      if (!claimed || claimed.length === 0) {
+        alert('This withdrawal was already processed. Refreshing list.');
+        loadAdminData();
+        return;
+      }
+
+      const ledgerTx = await findPendingWithdrawalTx(withItem);
+
       if (action === 'paid') {
-        const { error: updErr } = await supabase
-          .from('withdrawals')
-          .update({ status: 'paid', updated_at: new Date().toISOString() })
-          .eq('id', withItem.id);
-
-        if (updErr) throw updErr;
-
-        await supabase.from('transactions').insert({
-          user_id: withItem.user_id,
-          type: 'withdrawal',
-          wallet_type: 'winning',
-          amount: withItem.amount,
-          status: 'completed',
-          description: `Withdrawal Paid to UPI: ${withItem.upi_id}`,
-          reference_id: withItem.id,
-        });
-
-        alert(`✅ ₹${withItem.amount} marked as Paid! Player can see completion in their wallet.`);
+        if (ledgerTx) {
+          await supabase
+            .from('transactions')
+            .update({ status: 'completed', description: `Withdrawal Paid to UPI: ${withItem.upi_id}` })
+            .eq('id', ledgerTx.id);
+        } else {
+          await supabase.from('transactions').insert({
+            user_id: withItem.user_id,
+            type: 'withdrawal',
+            wallet_type: 'winning',
+            amount: withItem.amount,
+            status: 'completed',
+            description: `Withdrawal Paid to UPI: ${withItem.upi_id}`,
+            reference_id: withItem.id,
+          });
+        }
+        alert(`✅ ₹${withItem.amount} marked as Paid!`);
       } else {
         const { data: currentWallet } = await supabase
           .from('wallets')
@@ -177,19 +224,18 @@ export default function AdminPage() {
           .single();
 
         const currentWin = currentWallet ? Number(currentWallet.winning_balance) : 0;
-        await supabase
+        const { error: refundErr } = await supabase
           .from('wallets')
-          .update({ winning_balance: currentWin + Number(withItem.amount) })
+          .update({ winning_balance: currentWin + Number(withItem.amount), updated_at: new Date().toISOString() })
           .eq('user_id', withItem.user_id);
+        if (refundErr) throw refundErr;
 
-        await supabase
-          .from('withdrawals')
-          .update({ status: 'rejected' })
-          .eq('id', withItem.id);
-
+        if (ledgerTx) {
+          await supabase.from('transactions').update({ status: 'refunded' }).eq('id', ledgerTx.id);
+        }
         await supabase.from('transactions').insert({
           user_id: withItem.user_id,
-          type: 'deposit',
+          type: 'refund',
           wallet_type: 'winning',
           amount: withItem.amount,
           status: 'completed',
@@ -202,6 +248,7 @@ export default function AdminPage() {
       loadAdminData();
     } catch (err: any) {
       alert(err.message || 'Failed to update withdrawal');
+      loadAdminData();
     }
   };
 
@@ -250,35 +297,265 @@ export default function AdminPage() {
     }
   };
 
-  const handleCreateTournament = async (e: React.FormEvent) => {
+  const toLocalInput = (iso: string) => {
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openNewTournament = () => {
+    setEditingId(null);
+    setTourneyForm({
+      title: '',
+      map_name: 'Bermuda',
+      game_mode: 'Squad',
+      entry_fee: '50',
+      prize_pool: '2000',
+      per_kill_reward: '25',
+      max_slots: '48',
+      match_time: '',
+      is_vip_only: false,
+      status: 'upcoming',
+      rules: 'Strict mobile only. Emulators, iPad, and script hacks are strictly banned.',
+    });
+    setShowCreateModal(true);
+  };
+
+  const openEditTournament = (t: any) => {
+    setEditingId(t.id);
+    setTourneyForm({
+      title: t.title || '',
+      map_name: t.map_name || 'Bermuda',
+      game_mode: t.game_mode || 'Squad',
+      entry_fee: String(t.entry_fee ?? 0),
+      prize_pool: String(t.prize_pool ?? 0),
+      per_kill_reward: String(t.per_kill_reward ?? 0),
+      max_slots: String(t.max_slots ?? 48),
+      match_time: t.match_time ? toLocalInput(t.match_time) : '',
+      is_vip_only: !!t.is_vip_only,
+      status: t.status || 'upcoming',
+      rules: t.rules || '',
+    });
+    setShowCreateModal(true);
+  };
+
+  const handleSaveTournament = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreating(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const { error } = await supabase.from('tournaments').insert({
-        title: tourneyForm.title,
+      const payload: any = {
+        title: tourneyForm.title.trim(),
         map_name: tourneyForm.map_name,
         game_mode: tourneyForm.game_mode,
         entry_fee: Number(tourneyForm.entry_fee) || 0,
         prize_pool: Number(tourneyForm.prize_pool) || 0,
         per_kill_reward: Number(tourneyForm.per_kill_reward) || 0,
         max_slots: Number(tourneyForm.max_slots) || 48,
-        joined_slots: 0,
-        status: 'upcoming',
         match_time: new Date(tourneyForm.match_time).toISOString(),
         is_vip_only: tourneyForm.is_vip_only,
         rules: tourneyForm.rules,
-        created_by: session?.user.id,
-      });
+      };
 
-      if (error) throw error;
-      alert(`✅ Tournament "${tourneyForm.title}" created successfully!`);
+      if (editingId) {
+        const current = tournaments.find((t) => t.id === editingId);
+        if (current && payload.max_slots < (current.joined_slots || 0)) {
+          throw new Error(`Max slots cannot be less than already joined slots (${current.joined_slots}).`);
+        }
+        payload.status = tourneyForm.status;
+        const { error } = await supabase.from('tournaments').update(payload).eq('id', editingId);
+        if (error) throw error;
+        alert(`✅ Tournament "${payload.title}" updated!`);
+      } else {
+        const { error } = await supabase.from('tournaments').insert({
+          ...payload,
+          joined_slots: 0,
+          status: 'upcoming',
+          created_by: session?.user.id,
+        });
+        if (error) throw error;
+        alert(`✅ Tournament "${payload.title}" created successfully!`);
+      }
+
       setShowCreateModal(false);
+      setEditingId(null);
       loadAdminData();
     } catch (err: any) {
-      alert(err.message || 'Failed to create tournament');
+      alert(err.message || 'Failed to save tournament');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleDeleteTournament = async (t: any) => {
+    try {
+      const { count } = await supabase
+        .from('tournament_registrations')
+        .select('id', { count: 'exact', head: true })
+        .eq('tournament_id', t.id);
+      const regCount = count || 0;
+      const isOpen = t.status === 'upcoming' || t.status === 'live' || t.status === 'result_pending';
+
+      if (isOpen && regCount > 0) {
+        alert(`This match has ${regCount} registered team(s) who already paid. Use "Cancel & Refund" first, then delete.`);
+        return;
+      }
+      if (!confirm(`Delete "${t.title}" permanently?${regCount > 0 ? ` Its ${regCount} registration record(s) will also be removed.` : ''}`)) return;
+
+      const { data: removed, error } = await supabase
+        .from('tournaments')
+        .delete()
+        .eq('id', t.id)
+        .select('id');
+      if (error) throw error;
+      if (!removed || removed.length === 0) throw new Error('Delete was blocked. Please make sure you are logged in as admin.');
+
+      alert('🗑️ Tournament deleted.');
+      loadAdminData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to delete tournament');
+    }
+  };
+
+  const handleCancelTournament = async (t: any) => {
+    if (!confirm(`Cancel "${t.title}" and refund entry fee (₹${t.entry_fee}) to every registered team's Deposit Cash?`)) return;
+    try {
+      // Claim first so a double click can never refund twice
+      const { data: claimed, error: cErr } = await supabase
+        .from('tournaments')
+        .update({ status: 'cancelled' })
+        .eq('id', t.id)
+        .in('status', ['upcoming', 'live', 'result_pending'])
+        .select('id');
+      if (cErr) throw cErr;
+      if (!claimed || claimed.length === 0) {
+        alert('This match is already completed or cancelled.');
+        loadAdminData();
+        return;
+      }
+
+      const fee = Number(t.entry_fee) || 0;
+      const { data: regs } = await supabase
+        .from('tournament_registrations')
+        .select('id, user_id')
+        .eq('tournament_id', t.id)
+        .eq('status', 'registered');
+
+      let refunded = 0;
+      if (fee > 0) {
+        for (const reg of regs || []) {
+          const { data: w } = await supabase.from('wallets').select('deposit_balance').eq('user_id', reg.user_id).single();
+          const dep = w ? Number(w.deposit_balance) : 0;
+          const { error: wErr } = await supabase
+            .from('wallets')
+            .update({ deposit_balance: dep + fee, updated_at: new Date().toISOString() })
+            .eq('user_id', reg.user_id);
+          if (wErr) continue;
+          await supabase.from('transactions').insert({
+            user_id: reg.user_id,
+            type: 'refund',
+            wallet_type: 'deposit',
+            amount: fee,
+            status: 'completed',
+            description: `Entry fee refunded: ${t.title} cancelled`,
+            reference_id: t.id,
+          });
+          await supabase.from('tournament_registrations').update({ status: 'refunded' }).eq('id', reg.id);
+          refunded += 1;
+        }
+      }
+
+      alert(`🚫 Match cancelled. ${refunded} team(s) refunded ₹${fee} each.`);
+      loadAdminData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to cancel tournament');
+    }
+  };
+
+  // QR upload: resize in the browser and keep it as a small image inside platform_settings
+  const handleQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Please choose an image file (PNG / JPG).');
+      return;
+    }
+    setUploadingQr(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = async () => {
+        try {
+          const maxSide = 700;
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Could not process image');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+
+          const { error } = await supabase
+            .from('platform_settings')
+            .update({ admin_qr_url: dataUrl, updated_at: new Date().toISOString() })
+            .eq('id', settingsId);
+          if (error) throw error;
+          setQrUrl(dataUrl);
+          alert('✅ Payment QR uploaded! Players will now see this QR in Add Money.');
+        } catch (err: any) {
+          alert(err.message || 'QR upload failed');
+        } finally {
+          setUploadingQr(false);
+        }
+      };
+      img.onerror = () => {
+        setUploadingQr(false);
+        alert('Could not read this image. Try another file.');
+      };
+      img.src = reader.result as string;
+    };
+    reader.onerror = () => {
+      setUploadingQr(false);
+      alert('Could not read this file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveQr = async () => {
+    if (!confirm('Remove the uploaded QR? Players will see an auto-generated QR from your UPI ID instead.')) return;
+    const { error } = await supabase
+      .from('platform_settings')
+      .update({ admin_qr_url: null, updated_at: new Date().toISOString() })
+      .eq('id', settingsId);
+    if (error) {
+      alert(error.message);
+      return;
+    }
+    setQrUrl('');
+  };
+
+  const handleSaveSettings = async () => {
+    setSavingSettings(true);
+    try {
+      const { error } = await supabase
+        .from('platform_settings')
+        .update({
+          admin_upi: settings.admin_upi.trim(),
+          whatsapp_group_url: settings.whatsapp_url.trim(),
+          ticker_text: settings.ticker_text,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', settingsId);
+      if (error) throw error;
+      alert('✅ App settings saved successfully!');
+    } catch (err: any) {
+      alert(err.message || 'Failed to save settings');
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -344,7 +621,7 @@ export default function AdminPage() {
 
           await supabase.from('transactions').insert({
             user_id: reg.user_id,
-            type: 'prize_payout',
+            type: 'match_winning',
             wallet_type: 'winning',
             amount: winAmount,
             status: 'completed',
@@ -483,7 +760,7 @@ export default function AdminPage() {
         </div>
 
         <button
-          onClick={() => setShowCreateModal(true)}
+          onClick={openNewTournament}
           className="px-5 py-3 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-xs uppercase tracking-wider rounded-2xl shadow-xl shadow-[#FF4D00]/25 transition-all flex items-center gap-2"
         >
           <Plus size={16} /> Create Tournament
@@ -753,6 +1030,9 @@ export default function AdminPage() {
       {activeTab === 'tournaments' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4">
+            {tournaments.length === 0 && (
+              <div className="text-center py-12 text-slate-500 text-xs">No tournaments yet. Tap "Create Tournament" to add one.</div>
+            )}
             {tournaments.map((t) => (
               <div key={t.id} className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
                 <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 border-b border-white/5 pb-3">
@@ -774,8 +1054,28 @@ export default function AdminPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {t.status !== 'completed' && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      onClick={() => openEditTournament(t)}
+                      className="px-3 py-2 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+                    >
+                      <Edit2 size={13} className="text-[#FF4D00]" /> Edit
+                    </button>
+                    {(t.status === 'upcoming' || t.status === 'live' || t.status === 'result_pending') && (
+                      <button
+                        onClick={() => handleCancelTournament(t)}
+                        className="px-3 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+                      >
+                        <Ban size={13} /> Cancel & Refund
+                      </button>
+                    )}
+                    <button
+                      onClick={() => handleDeleteTournament(t)}
+                      className="px-3 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                    {t.status !== 'completed' && t.status !== 'cancelled' && (
                       <button
                         onClick={() => handleOpenDeclareModal(t)}
                         className="px-3.5 py-2 bg-gradient-to-r from-[#FFB800] to-amber-500 hover:brightness-110 text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg flex items-center gap-1.5"
@@ -786,7 +1086,7 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {t.status !== 'completed' && (
+                {t.status !== 'completed' && t.status !== 'cancelled' && (
                   <div className="bg-[#0B0E14] p-3.5 rounded-xl border border-white/5 space-y-2">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
                       Broadcast Custom Room Credentials (Unlocks for Registered Players)
@@ -921,24 +1221,32 @@ export default function AdminPage() {
               />
             </div>
 
+            <div className="bg-[#0B0E14] border border-white/10 rounded-2xl p-4 space-y-3">
+              <label className="text-xs text-slate-300 font-bold block">Payment QR Code (shown to players in Add Money)</label>
+              {qrUrl ? (
+                <img src={qrUrl} alt="Payment QR" className="w-44 h-44 object-contain bg-white rounded-xl border border-white/10" />
+              ) : (
+                <p className="text-[11px] text-slate-500">No QR uploaded. Players currently see an auto-generated QR from your UPI ID.</p>
+              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                <label className="px-4 py-2.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase rounded-xl cursor-pointer flex items-center gap-1.5 transition-all">
+                  <Upload size={14} /> {uploadingQr ? 'Uploading...' : qrUrl ? 'Change QR' : 'Upload QR'}
+                  <input type="file" accept="image/*" onChange={handleQrUpload} disabled={uploadingQr} className="hidden" />
+                </label>
+                {qrUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveQr}
+                    className="px-4 py-2.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs uppercase rounded-xl transition-all"
+                  >
+                    Remove QR
+                  </button>
+                )}
+              </div>
+            </div>
+
             <button
-              onClick={async () => {
-                setSavingSettings(true);
-                try {
-                  await supabase.from('platform_settings').upsert({
-                    id: 1,
-                    admin_upi: settings.admin_upi,
-                    whatsapp_url: settings.whatsapp_url,
-                    ticker_text: settings.ticker_text,
-                    updated_at: new Date().toISOString(),
-                  });
-                  alert('✅ App settings saved successfully!');
-                } catch (err: any) {
-                  alert(err.message || 'Failed to save settings');
-                } finally {
-                  setSavingSettings(false);
-                }
-              }}
+              onClick={handleSaveSettings}
               disabled={savingSettings}
               className="py-3 px-6 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg"
             >
@@ -1158,12 +1466,12 @@ export default function AdminPage() {
       {/* MODAL: CREATE TOURNAMENT */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 overflow-y-auto">
-          <form onSubmit={handleCreateTournament} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl my-8">
+          <form onSubmit={handleSaveTournament} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl my-8">
             <div className="flex justify-between items-center border-b border-white/10 pb-3">
               <h3 className="font-black text-white text-base uppercase flex items-center gap-2">
-                <Trophy className="text-[#FF4D00]" size={18} /> + Create New Tournament
+                <Trophy className="text-[#FF4D00]" size={18} /> {editingId ? 'Edit Tournament' : '+ Create New Tournament'}
               </h3>
-              <button type="button" onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-white">
+              <button type="button" onClick={() => { setShowCreateModal(false); setEditingId(null); }} className="text-slate-400 hover:text-white">
                 <X size={18} />
               </button>
             </div>
@@ -1193,7 +1501,7 @@ export default function AdminPage() {
                     <option value="Purgatory">Purgatory</option>
                     <option value="Kalahari">Kalahari</option>
                     <option value="Alpine">Alpine</option>
-                    <option value="NexTerra">NexTerra</option>
+                    <option value="Nexterra">Nexterra</option>
                   </select>
                 </div>
 
@@ -1263,12 +1571,29 @@ export default function AdminPage() {
                 </div>
               </div>
 
+              {editingId && (
+                <div>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Status</label>
+                  <select
+                    value={tourneyForm.status}
+                    onChange={(e) => setTourneyForm({ ...tourneyForm, status: e.target.value })}
+                    className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                  >
+                    <option value="upcoming">Upcoming (players can join)</option>
+                    <option value="live">Live</option>
+                    <option value="result_pending">Result Pending</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={creating}
                 className="w-full py-3 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg"
               >
-                {creating ? 'Creating...' : 'Launch Tournament'}
+                {creating ? 'Saving...' : editingId ? 'Save Changes' : 'Launch Tournament'}
               </button>
             </div>
           </form>
