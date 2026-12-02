@@ -160,6 +160,7 @@ export default function TournamentDetailPage() {
   const isLive = tournament.status === 'live';
   const isEnded = tournament.status === 'completed' || tournament.status === 'cancelled';
   const notEnoughSlots = slotsLeft < requiredCount;
+  const isClosed = tournament.status === 'upcoming' && new Date(tournament.match_time).getTime() <= Date.now();
 
   // Dynamic Prize Calculation from actual tournament prize pool
   const prizePool = Number(tournament.prize_pool) || 0;
@@ -211,6 +212,14 @@ export default function TournamentDetailPage() {
           </div>
         </div>
 
+        {tournament.status === 'cancelled' && (
+          <div className="mt-4 bg-red-500/5 border border-red-500/20 rounded-xl p-3 text-xs text-red-300">
+            <span className="font-black uppercase text-[10px] block text-red-400 mb-0.5">Why this match was not held</span>
+            {tournament.cancel_reason || 'Admin did not hold this match.'}
+            <span className="block text-[10px] text-slate-500 mt-1">Entry fees were refunded to your wallet.</span>
+          </div>
+        )}
+
         {/* Join / Status Button */}
         <div className="mt-6">
           {isLive ? (
@@ -225,7 +234,14 @@ export default function TournamentDetailPage() {
               disabled
               className="w-full py-4 bg-slate-800 text-slate-500 font-black text-sm uppercase tracking-wider rounded-2xl cursor-not-allowed"
             >
-              MATCH COMPLETED
+              {tournament.status === 'cancelled' ? 'MATCH NOT HELD' : 'MATCH COMPLETED'}
+            </button>
+          ) : isClosed ? (
+            <button
+              disabled
+              className="w-full py-4 bg-slate-800 text-slate-400 font-black text-sm uppercase tracking-wider rounded-2xl cursor-not-allowed"
+            >
+              CLOSED • MATCH TIME PASSED
             </button>
           ) : isFull ? (
             <button
