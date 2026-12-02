@@ -14,18 +14,12 @@ export function Header() {
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user) {
         setUser(session.user);
-        const { data: prof } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', session.user.id)
-          .single();
-        if (prof) setProfile(prof);
-
-        const { data: wall } = await supabase
-          .from('wallets')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .single();
+        const [profRes, wallRes] = await Promise.all([
+          supabase.from('profiles').select('id, role, in_game_name, is_vip').eq('id', session.user.id).single(),
+          supabase.from('wallets').select('deposit_balance, winning_balance, bonus_balance').eq('user_id', session.user.id).single(),
+        ]);
+        if (profRes.data) setProfile(profRes.data);
+        const wall: any = wallRes.data;
         if (wall) {
           const tot = (Number(wall.deposit_balance) || 0) + (Number(wall.winning_balance) || 0) + (Number(wall.bonus_balance) || 0);
           setTotalBalance(tot);
@@ -34,8 +28,8 @@ export function Header() {
     }
     loadUser();
 
-    const { data: authListener } = supabase.auth.onAuthStateChange(() => {
-      loadUser();
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') loadUser();
     });
     return () => {
       authListener.subscription.unsubscribe();
