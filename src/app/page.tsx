@@ -23,10 +23,14 @@ export default function HomePage() {
 
       // 2. Settings (Ticker & WhatsApp)
       try {
-        const { data: sett } = await supabase.from('platform_settings').select('*').limit(1).single();
+        const { data: sett } = await supabase
+          .from('platform_settings')
+          .select('ticker_text, whatsapp_group_url')
+          .limit(1)
+          .maybeSingle();
         if (sett) {
           if (sett.ticker_text) setTickerText(sett.ticker_text);
-          if (sett.whatsapp_url) setWhatsappUrl(sett.whatsapp_url);
+          if (sett.whatsapp_group_url) setWhatsappUrl(sett.whatsapp_group_url);
         }
       } catch (err) {
         // fallback to defaults
@@ -49,7 +53,11 @@ export default function HomePage() {
         const matchTime = new Date(t.match_time).getTime();
         const diff = matchTime - now;
 
-        if (t.status === 'live') {
+        if (t.status === 'completed') {
+          updated[t.id] = { text: 'Match Completed', isUrgent: false };
+        } else if (t.status === 'cancelled') {
+          updated[t.id] = { text: 'Match Cancelled', isUrgent: false };
+        } else if (t.status === 'live') {
           updated[t.id] = { text: '🔴 MATCH LIVE', isUrgent: true };
         } else if (diff <= 0) {
           updated[t.id] = { text: 'TIMES UP / STARTING', isUrgent: true };
@@ -73,6 +81,9 @@ export default function HomePage() {
   }, [tournaments]);
 
   const filteredTournaments = tournaments.filter((t) => {
+    const ended = t.status === 'completed' || t.status === 'cancelled';
+    if (filter === 'PAST') return ended;
+    if (ended) return false;
     if (filter === 'ALL') return true;
     if (filter === 'VIP ONLY') return t.is_vip_only;
     return t.game_mode?.toUpperCase() === filter;
@@ -117,7 +128,7 @@ export default function HomePage() {
 
       {/* Filter Chips */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {['ALL', 'SQUAD', 'DUO', 'SOLO', 'VIP ONLY'].map((tab) => (
+        {['ALL', 'SQUAD', 'DUO', 'SOLO', 'VIP ONLY', 'PAST'].map((tab) => (
           <button
             key={tab}
             onClick={() => setFilter(tab)}
@@ -136,7 +147,7 @@ export default function HomePage() {
       {loading ? (
         <div className="text-center py-12 text-slate-400">Loading Tournaments...</div>
       ) : filteredTournaments.length === 0 ? (
-        <div className="text-center py-12 text-slate-500 text-xs">No tournaments available right now.</div>
+        <div className="text-center py-12 text-slate-500 text-xs">{filter === 'PAST' ? 'No past matches yet.' : 'No tournaments available right now.'}</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredTournaments.map((t) => {
@@ -190,7 +201,7 @@ export default function HomePage() {
                       <Users size={12} /> Slots Joined
                     </span>
                     <span className="font-mono text-xs font-bold text-slate-300">
-                      {t.joined_slots || 0}/{t.max_slots} {isFull ? '(FULL)' : '(Filling Fast!)'}
+                      {t.joined_slots || 0}/{t.max_slots} {isEnded ? '' : isFull ? '(FULL)' : '(Filling Fast!)'}
                     </span>
                   </div>
                   <div className="w-full bg-[#0B0E14] h-2 rounded-full overflow-hidden border border-white/5">
@@ -219,7 +230,7 @@ export default function HomePage() {
                     </Link>
                   ) : isEnded ? (
                     <span className="px-4 py-2 bg-slate-800 text-slate-500 font-bold text-xs uppercase rounded-xl">
-                      CLOSED
+                      {t.status === 'cancelled' ? 'CANCELLED' : 'COMPLETED'}
                     </span>
                   ) : isFull ? (
                     <span className="px-4 py-2 bg-slate-800 text-slate-500 font-bold text-xs uppercase rounded-xl">
