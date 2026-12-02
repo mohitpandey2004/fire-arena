@@ -63,6 +63,7 @@ export default function AdminPage() {
     rules: 'Strict mobile only. Emulators, iPad, and script hacks are strictly banned.',
   });
 
+  const [roomCredsSaved, setRoomCredsSaved] = useState<{ [id: string]: any }>({});
   const [roomCreds, setRoomCreds] = useState<{ [id: string]: { roomId: string; roomPass: string; streamUrl: string } }>({});
   const [banUid, setBanUid] = useState('');
   const [banReason, setBanReason] = useState('Aim-Lock / Auto-Aim script detected');
@@ -95,6 +96,12 @@ export default function AdminPage() {
 
     // Matches that were not started by admin within 5 minutes of their time become "Not Held" (+ refunds)
     await supabase.rpc('auto_cancel_overdue_tournaments');
+    {
+      const { data: rc } = await supabase.from('tournament_room_credentials').select('*');
+      const m: { [id: string]: any } = {};
+      (rc || []).forEach((r: any) => { m[r.tournament_id] = r; });
+      setRoomCredsSaved(m);
+    }
 
     // 1. Load Profiles & Create Fast Lookup Map
     const { data: pList } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
@@ -609,9 +616,8 @@ export default function AdminPage() {
       return;
     }
     try {
+      // 1. Make the match live (only from Upcoming)
       const { data: updated, error } = await supabase.from('tournaments').update({
-        room_id: creds.roomId,
-        room_password: creds.roomPass,
         youtube_live_url: creds.streamUrl || null,
         status: 'live',
       }).eq('id', tourneyId).eq('status', 'upcoming').select('id');
@@ -622,7 +628,17 @@ export default function AdminPage() {
         loadAdminData();
         return;
       }
-      alert('🚀 Room Credentials broadcasted! Match is now LIVE.');
+
+      // 2. Save Room ID/Password privately - only joined players (and admin) can read them
+      const { error: credErr } = await supabase.from('tournament_room_credentials').upsert({
+        tournament_id: tourneyId,
+        room_id: creds.roomId.trim(),
+        room_password: creds.roomPass.trim(),
+        updated_at: new Date().toISOString(),
+      });
+      if (credErr) throw credErr;
+
+      alert('🚀 Match is LIVE! Room ID & Password sirf joined players ko dikhenge.');
       loadAdminData();
     } catch (err: any) {
       alert(err.message || 'Failed to broadcast room');
@@ -1106,14 +1122,14 @@ export default function AdminPage() {
                       <input
                         type="text"
                         placeholder="Custom Room ID"
-                        value={roomCreds[t.id]?.roomId || t.room_id || ''}
+                        value={roomCreds[t.id]?.roomId ?? roomCredsSaved[t.id]?.room_id ?? ''}
                         onChange={(e) => setRoomCreds(prev => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), roomId: e.target.value } }))}
                         className="bg-[#151A23] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white"
                       />
                       <input
                         type="text"
                         placeholder="Room Password"
-                        value={roomCreds[t.id]?.roomPass || t.room_password || ''}
+                        value={roomCreds[t.id]?.roomPass ?? roomCredsSaved[t.id]?.room_password ?? ''}
                         onChange={(e) => setRoomCreds(prev => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), roomPass: e.target.value } }))}
                         className="bg-[#151A23] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white"
                       />
