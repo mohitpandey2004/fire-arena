@@ -1,16 +1,19 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { Flame, Users, Clock, ChevronRight, MessageCircle, Trophy } from 'lucide-react';
 
 export default function HomePage() {
+  const router = useRouter();
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [tickerText, setTickerText] = useState('');
   const [whatsappUrl, setWhatsappUrl] = useState('https://chat.whatsapp.com/G4Y7s196JgI19Y2b9h15jX');
   const [countdowns, setCountdowns] = useState<{ [id: string]: { text: string; isUrgent: boolean } }>({});
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('ALL');
+  const [stage, setStage] = useState<'upcoming' | 'live' | 'completed' | 'cancelled'>('upcoming');
+  const [myJoined, setMyJoined] = useState<Set<string>>(new Set());
   const [winners, setWinners] = useState<{ [tid: string]: any[] }>({});
   const [nowTick, setNowTick] = useState(Date.now());
 
@@ -22,6 +25,17 @@ export default function HomePage() {
       .from('tournaments')
       .select('*')
       .order('match_time', { ascending: true });
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const { data: mine } = await supabase
+        .from('tournament_registrations')
+        .select('tournament_id')
+        .eq('user_id', session.user.id);
+      setMyJoined(new Set((mine || []).map((r: any) => r.tournament_id)));
+    } else {
+      setMyJoined(new Set());
+    }
+
     if (tList) {
       setTournaments(tList);
 
@@ -118,18 +132,13 @@ export default function HomePage() {
     return () => clearInterval(interval);
   }, [tournaments]);
 
-  const matchesFilter = (t: any) => {
-    if (filter === 'ALL') return true;
-    if (filter === 'VIP ONLY') return t.is_vip_only;
-    return t.game_mode?.toUpperCase() === filter;
-  };
-
   const sections = [
-    { key: 'upcoming', title: '⏳ Upcoming', list: tournaments.filter((t) => t.status === 'upcoming' && matchesFilter(t)), empty: 'No upcoming matches right now.' },
-    { key: 'live', title: '🔴 Live', list: tournaments.filter((t) => (t.status === 'live' || t.status === 'result_pending') && matchesFilter(t)), empty: 'No match is live right now.' },
-    { key: 'completed', title: '✅ Completed', list: tournaments.filter((t) => t.status === 'completed' && matchesFilter(t)).reverse(), empty: 'No completed matches yet.' },
-    { key: 'cancelled', title: '🚫 Match Not Held', list: tournaments.filter((t) => t.status === 'cancelled' && matchesFilter(t)).reverse(), empty: 'No cancelled matches.' },
+    { key: 'upcoming', title: 'Upcoming', icon: '⏳', list: tournaments.filter((t) => t.status === 'upcoming'), empty: 'No upcoming matches right now.' },
+    { key: 'live', title: 'Live', icon: '🔴', list: tournaments.filter((t) => t.status === 'live' || t.status === 'result_pending'), empty: 'No match is live right now.' },
+    { key: 'completed', title: 'Completed', icon: '✅', list: tournaments.filter((t) => t.status === 'completed').reverse(), empty: 'No completed matches yet.' },
+    { key: 'cancelled', title: 'Not Held', icon: '🚫', list: tournaments.filter((t) => t.status === 'cancelled').reverse(), empty: 'No cancelled matches.' },
   ];
+  const activeSection = sections.find((x) => x.key === stage) || sections[0];
 
   return (
     <div className="space-y-6">
@@ -168,19 +177,21 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* Filter Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {['ALL', 'SQUAD', 'DUO', 'SOLO', 'VIP ONLY'].map((tab) => (
+      {/* Stage Tabs */}
+      <div className="grid grid-cols-4 gap-2">
+        {sections.map((sec) => (
           <button
-            key={tab}
-            onClick={() => setFilter(tab)}
-            className={`px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 ${
-              filter === tab
-                ? 'bg-[#FF4D00] text-black shadow-lg shadow-[#FF4D00]/25'
-                : 'bg-[#151A23] text-slate-400 hover:text-white border border-white/5'
+            key={sec.key}
+            onClick={() => setStage(sec.key as any)}
+            className={`py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all border ${
+              stage === sec.key
+                ? 'bg-[#FF4D00] text-black border-[#FF4D00] shadow-lg shadow-[#FF4D00]/25'
+                : 'bg-[#151A23] text-slate-400 border-white/5'
             }`}
           >
-            {tab}
+            <span className="block text-sm leading-none mb-0.5">{sec.icon}</span>
+            {sec.title}
+            <span className="block text-[10px] opacity-80">({sec.list.length})</span>
           </button>
         ))}
       </div>
@@ -188,11 +199,8 @@ export default function HomePage() {
       {loading ? (
         <div className="text-center py-12 text-slate-400">Loading Tournaments...</div>
       ) : (
-        sections.map((sec) => (
+        [activeSection].map((sec) => (
           <div key={sec.key} className="space-y-3">
-            <h2 className="text-sm font-black text-white uppercase tracking-wider">
-              {sec.title} <span className="text-slate-500">({sec.list.length})</span>
-            </h2>
             {sec.list.length === 0 ? (
               <div className="text-center py-4 text-slate-600 text-xs bg-[#151A23]/50 border border-white/5 rounded-2xl">{sec.empty}</div>
             ) : (
@@ -202,12 +210,14 @@ export default function HomePage() {
             const isLive = t.status === 'live';
             const isEnded = t.status === 'completed' || t.status === 'cancelled';
             const isFull = (t.joined_slots || 0) >= t.max_slots;
+            const joined = myJoined.has(t.id);
             const isClosed = t.status === 'upcoming' && new Date(t.match_time).getTime() <= nowTick;
 
             return (
               <div
                 key={t.id}
-                className="bg-[#151A23] border border-white/10 rounded-2xl p-5 hover:border-[#FF4D00]/40 transition-all space-y-4"
+                onClick={() => router.push(`/tournament/${t.id}`)}
+                className="bg-[#151A23] border border-white/10 rounded-2xl p-5 hover:border-[#FF4D00]/40 transition-all space-y-4 cursor-pointer"
               >
                 <div className="flex justify-between items-start">
                   <div>
@@ -300,6 +310,10 @@ export default function HomePage() {
                   ) : isEnded ? (
                     <span className="px-4 py-2 bg-slate-800 text-slate-500 font-bold text-xs uppercase rounded-xl">
                       {t.status === 'cancelled' ? 'NOT HELD' : 'COMPLETED'}
+                    </span>
+                  ) : joined ? (
+                    <span className="px-4 py-2 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-black text-xs uppercase rounded-xl">
+                      ✅ JOINED
                     </span>
                   ) : isClosed ? (
                     <span className="px-4 py-2 bg-slate-800 text-slate-400 font-bold text-xs uppercase rounded-xl">
