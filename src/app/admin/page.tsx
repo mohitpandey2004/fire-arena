@@ -93,6 +93,9 @@ export default function AdminPage() {
   const loadAdminData = async () => {
     setLoading(true);
 
+    // Matches that were not started by admin within 5 minutes of their time become "Not Held" (+ refunds)
+    await supabase.rpc('auto_cancel_overdue_tournaments');
+
     // 1. Load Profiles & Create Fast Lookup Map
     const { data: pList } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
     const pMap: { [id: string]: any } = {};
@@ -362,7 +365,7 @@ export default function AdminPage() {
         if (current && payload.max_slots < (current.joined_slots || 0)) {
           throw new Error(`Max slots cannot be less than already joined slots (${current.joined_slots}).`);
         }
-        payload.status = tourneyForm.status;
+        if (tourneyForm.status === 'upcoming' || tourneyForm.status === 'live') payload.status = tourneyForm.status;
         const { error } = await supabase.from('tournaments').update(payload).eq('id', editingId);
         if (error) throw error;
         alert(`✅ Tournament "${payload.title}" updated!`);
@@ -381,7 +384,8 @@ export default function AdminPage() {
       setEditingId(null);
       loadAdminData();
     } catch (err: any) {
-      alert(err.message || 'Failed to save tournament');
+      const msg = String(err?.message || '');
+      alert(msg.includes('Failed to fetch') ? 'Internet connection dropped. Please check your network and tap Save again.' : (msg || 'Failed to save tournament'));
     } finally {
       setCreating(false);
     }
@@ -418,57 +422,27 @@ export default function AdminPage() {
   };
 
   const handleCancelTournament = async (t: any) => {
-    if (!confirm(`Cancel "${t.title}" and refund entry fee (₹${t.entry_fee}) to every registered team's Deposit Cash?`)) return;
+    const reason = window.prompt(
+      `Why is "${t.title}" not being held?\n(Players will see this reason. Entry fees are refunded automatically.)`,
+      ''
+    );
+    if (reason === null) return;
+    if (!reason.trim()) {
+      alert('Please type a reason.');
+      return;
+    }
     try {
-      // Claim first so a double click can never refund twice
-      const { data: claimed, error: cErr } = await supabase
-        .from('tournaments')
-        .update({ status: 'cancelled' })
-        .eq('id', t.id)
-        .in('status', ['upcoming', 'live', 'result_pending'])
-        .select('id');
-      if (cErr) throw cErr;
-      if (!claimed || claimed.length === 0) {
-        alert('This match is already completed or cancelled.');
-        loadAdminData();
-        return;
-      }
-
-      const fee = Number(t.entry_fee) || 0;
-      const { data: regs } = await supabase
-        .from('tournament_registrations')
-        .select('id, user_id')
-        .eq('tournament_id', t.id)
-        .eq('status', 'registered');
-
-      let refunded = 0;
-      if (fee > 0) {
-        for (const reg of regs || []) {
-          const { data: w } = await supabase.from('wallets').select('deposit_balance').eq('user_id', reg.user_id).single();
-          const dep = w ? Number(w.deposit_balance) : 0;
-          const { error: wErr } = await supabase
-            .from('wallets')
-            .update({ deposit_balance: dep + fee, updated_at: new Date().toISOString() })
-            .eq('user_id', reg.user_id);
-          if (wErr) continue;
-          await supabase.from('transactions').insert({
-            user_id: reg.user_id,
-            type: 'refund',
-            wallet_type: 'deposit',
-            amount: fee,
-            status: 'completed',
-            description: `Entry fee refunded: ${t.title} cancelled`,
-            reference_id: t.id,
-          });
-          await supabase.from('tournament_registrations').update({ status: 'refunded' }).eq('id', reg.id);
-          refunded += 1;
-        }
-      }
-
-      alert(`🚫 Match cancelled. ${refunded} team(s) refunded ₹${fee} each.`);
+      const { data, error } = await supabase.rpc('admin_cancel_tournament', {
+        p_tournament_id: t.id,
+        p_reason: reason.trim(),
+      });
+      if (error) throw error;
+      if (data && data.success === false) throw new Error(data.error);
+      alert(`🚫 Match marked as NOT HELD. ${data?.refunded ?? 0} team(s) refunded.`);
       loadAdminData();
     } catch (err: any) {
-      alert(err.message || 'Failed to cancel tournament');
+      alert(err.message || 'Failed to cancel match');
+      loadAdminData();
     }
   };
 
@@ -561,13 +535,15 @@ export default function AdminPage() {
 
   const handleOpenDeclareModal = async (tourney: any) => {
     setSelectedTourney(tourney);
+    setRegisteredPlayers([]);
     setShowDeclareModal(true);
     setDeclaring(false);
 
     const { data: regs, error } = await supabase
       .from('tournament_registrations')
-      .select('*, profiles(id, in_game_name, free_fire_uid, email)')
-      .eq('tournament_id', tourney.id);
+      .select('*')
+      .eq('tournament_id', tourney.id)
+      .order('slot_number', { ascending: true });
 
     if (error) {
       alert('Failed to load registered players: ' + error.message);
@@ -587,58 +563,40 @@ export default function AdminPage() {
     setResultsData(initialData);
   };
 
+  const totalPayout = registeredPlayers.reduce(
+    (sum, reg) => sum + (Number(resultsData[reg.id]?.winnings) || 0),
+    0
+  );
+
   const handleDistributeWinnings = async () => {
-    if (!confirm(`Are you sure you want to finalize results and credit winning balance to players?`)) return;
+    if (!selectedTourney) return;
+    if (!confirm(`Declare result and credit ₹${totalPayout} in total to the players' Winning Cash? This cannot be repeated.`)) return;
 
     setDeclaring(true);
     try {
-      for (const reg of registeredPlayers) {
-        const res = resultsData[reg.id] || { kills: 0, rank: 99, winnings: 0 };
-        const winAmount = Number(res.winnings) || 0;
+      const payload = registeredPlayers.map((reg) => {
+        const res = resultsData[reg.id] || { kills: 0, rank: 0, winnings: 0 };
+        return {
+          registration_id: reg.id,
+          kills: Number(res.kills) || 0,
+          rank: Number(res.rank) || 0,
+          winnings: Number(res.winnings) || 0,
+        };
+      });
 
-        await supabase
-          .from('tournament_registrations')
-          .update({
-            kills: Number(res.kills) || 0,
-            placement_rank: Number(res.rank) || null,
-            winning_cash_earned: winAmount,
-            status: 'played',
-          })
-          .eq('id', reg.id);
-
-        if (winAmount > 0) {
-          const { data: wall } = await supabase
-            .from('wallets')
-            .select('winning_balance')
-            .eq('user_id', reg.user_id)
-            .single();
-
-          const currentWin = wall ? Number(wall.winning_balance) : 0;
-          await supabase
-            .from('wallets')
-            .update({ winning_balance: currentWin + winAmount, updated_at: new Date().toISOString() })
-            .eq('user_id', reg.user_id);
-
-          await supabase.from('transactions').insert({
-            user_id: reg.user_id,
-            type: 'match_winning',
-            wallet_type: 'winning',
-            amount: winAmount,
-            status: 'completed',
-            description: `Prize for ${selectedTourney.title} (Rank #${res.rank}, Kills: ${res.kills})`,
-            reference_id: selectedTourney.id,
-          });
-        }
-      }
-
-      await supabase.from('tournaments').update({ status: 'completed' }).eq('id', selectedTourney.id);
+      const { data, error } = await supabase.rpc('admin_declare_results', {
+        p_tournament_id: selectedTourney.id,
+        p_results: payload,
+      });
+      if (error) throw error;
+      if (data && data.success === false) throw new Error(data.error);
 
       confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-      alert('🎉 Match Results Declared & Winnings Credited to Players Successfully!');
+      alert(`🎉 Result declared! ₹${data?.total ?? totalPayout} credited to ${data?.paid_players ?? 0} player(s) Winning Cash. Match is now COMPLETED.`);
       setShowDeclareModal(false);
       loadAdminData();
     } catch (err: any) {
-      alert(err.message || 'Failed to distribute winnings');
+      alert(err.message || 'Failed to declare result');
     } finally {
       setDeclaring(false);
     }
@@ -651,14 +609,19 @@ export default function AdminPage() {
       return;
     }
     try {
-      const { error } = await supabase.from('tournaments').update({
+      const { data: updated, error } = await supabase.from('tournaments').update({
         room_id: creds.roomId,
         room_password: creds.roomPass,
         youtube_live_url: creds.streamUrl || null,
         status: 'live',
-      }).eq('id', tourneyId);
+      }).eq('id', tourneyId).eq('status', 'upcoming').select('id');
 
       if (error) throw error;
+      if (!updated || updated.length === 0) {
+        alert('This match is no longer in the Upcoming stage (it may have been marked Not Held because time passed).');
+        loadAdminData();
+        return;
+      }
       alert('🚀 Room Credentials broadcasted! Match is now LIVE.');
       loadAdminData();
     } catch (err: any) {
@@ -1030,10 +993,23 @@ export default function AdminPage() {
       {activeTab === 'tournaments' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4">
-            {tournaments.length === 0 && (
-              <div className="text-center py-12 text-slate-500 text-xs">No tournaments yet. Tap "Create Tournament" to add one.</div>
-            )}
-            {tournaments.map((t) => (
+            {[
+              { key: 'upcoming', label: '⏳ Upcoming', hint: 'Players can join until match time', list: tournaments.filter((t) => t.status === 'upcoming') },
+              { key: 'live', label: '🔴 Live', hint: 'Declare the result when the match ends', list: tournaments.filter((t) => t.status === 'live' || t.status === 'result_pending') },
+              { key: 'completed', label: '✅ Completed', hint: 'Result declared and prizes paid', list: tournaments.filter((t) => t.status === 'completed') },
+              { key: 'cancelled', label: '🚫 Not Held', hint: 'Cancelled matches (reason shown to players)', list: tournaments.filter((t) => t.status === 'cancelled') },
+            ].map((sec) => (
+              <React.Fragment key={sec.key}>
+                <div className="flex items-center justify-between pt-3">
+                  <div>
+                    <h3 className="text-sm font-black text-white uppercase tracking-wider">{sec.label} ({sec.list.length})</h3>
+                    <p className="text-[10px] text-slate-500">{sec.hint}</p>
+                  </div>
+                </div>
+                {sec.list.length === 0 && (
+                  <div className="text-center py-4 text-slate-600 text-[11px] bg-[#151A23]/50 border border-white/5 rounded-2xl">Nothing here</div>
+                )}
+                {sec.list.map((t) => (
               <div key={t.id} className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
                 <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 border-b border-white/5 pb-3">
                   <div>
@@ -1042,9 +1018,9 @@ export default function AdminPage() {
                         {t.map_name} • {t.game_mode}
                       </span>
                       <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${
-                        t.status === 'live' ? 'bg-red-500/20 text-red-400 animate-pulse' : t.status === 'completed' ? 'bg-slate-700 text-slate-400' : 'bg-emerald-500/20 text-emerald-400'
+                        t.status === 'live' ? 'bg-red-500/20 text-red-400 animate-pulse' : t.status === 'completed' ? 'bg-slate-700 text-slate-400' : t.status === 'cancelled' ? 'bg-red-900/40 text-red-300' : 'bg-emerald-500/20 text-emerald-400'
                       }`}>
-                        {t.status}
+                        {t.status === 'cancelled' ? 'not held' : t.status}
                       </span>
                     </div>
                     <h3 className="text-base font-black text-white mt-1">{t.title}</h3>
@@ -1066,7 +1042,7 @@ export default function AdminPage() {
                         onClick={() => handleCancelTournament(t)}
                         className="px-3 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
                       >
-                        <Ban size={13} /> Cancel & Refund
+                        <Ban size={13} /> Not Holding (Cancel)
                       </button>
                     )}
                     <button
@@ -1075,7 +1051,7 @@ export default function AdminPage() {
                     >
                       <Trash2 size={13} /> Delete
                     </button>
-                    {t.status !== 'completed' && t.status !== 'cancelled' && (
+                    {(t.status === 'live' || t.status === 'result_pending') && (
                       <button
                         onClick={() => handleOpenDeclareModal(t)}
                         className="px-3.5 py-2 bg-gradient-to-r from-[#FFB800] to-amber-500 hover:brightness-110 text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg flex items-center gap-1.5"
@@ -1086,7 +1062,14 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {t.status !== 'completed' && t.status !== 'cancelled' && (
+                {t.status === 'cancelled' && (
+                  <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 text-xs text-red-300">
+                    <span className="font-black uppercase text-[10px] block text-red-400 mb-0.5">Reason shown to players</span>
+                    {t.cancel_reason || 'No reason recorded.'}
+                  </div>
+                )}
+
+                {t.status === 'upcoming' && (
                   <div className="bg-[#0B0E14] p-3.5 rounded-xl border border-white/5 space-y-2">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
                       Broadcast Custom Room Credentials (Unlocks for Registered Players)
@@ -1116,6 +1099,8 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
+                ))}
+              </React.Fragment>
             ))}
           </div>
         </div>
@@ -1318,13 +1303,13 @@ export default function AdminPage() {
                       <div className="flex items-center justify-between border-b border-white/5 pb-2">
                         <div>
                           <span className="text-xs font-black text-white uppercase">
-                            {reg.team_name ? `Team: ${reg.team_name}` : (reg.profiles?.in_game_name || 'Player')}
+                            {(playerMap[reg.user_id]?.in_game_name || playerMap[reg.user_id]?.full_name || 'Player')}{reg.team_name ? ` — Team: ${reg.team_name}` : ''}
                           </span>
                           <span className="text-[10px] text-slate-400 font-mono ml-2">
                             (Slot #{reg.slot_number})
                           </span>
                           <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                            Leader UID: {reg.profiles?.free_fire_uid || teamRoster[0]?.ff_uid || 'N/A'}
+                            Leader UID: {playerMap[reg.user_id]?.free_fire_uid || teamRoster[0]?.ff_uid || 'N/A'}
                           </div>
                         </div>
 
@@ -1386,6 +1371,13 @@ export default function AdminPage() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {registeredPlayers.length > 0 && (
+              <div className="flex justify-between text-xs font-bold bg-[#0B0E14] border border-white/5 rounded-xl px-3 py-2">
+                <span className="text-slate-400">Total to pay: <span className="text-[#FFB800]">₹{totalPayout}</span></span>
+                <span className={totalPayout > Number(selectedTourney?.prize_pool || 0) ? 'text-red-400' : 'text-slate-400'}>Pool: ₹{selectedTourney?.prize_pool}</span>
               </div>
             )}
 
@@ -1571,9 +1563,9 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              {editingId && (
+              {editingId && (tourneyForm.status === 'upcoming' || tourneyForm.status === 'live') && (
                 <div>
-                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Status</label>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Stage</label>
                   <select
                     value={tourneyForm.status}
                     onChange={(e) => setTourneyForm({ ...tourneyForm, status: e.target.value })}
@@ -1581,10 +1573,8 @@ export default function AdminPage() {
                   >
                     <option value="upcoming">Upcoming (players can join)</option>
                     <option value="live">Live</option>
-                    <option value="result_pending">Result Pending</option>
-                    <option value="completed">Completed</option>
-                    <option value="cancelled">Cancelled</option>
                   </select>
+                  <p className="text-[10px] text-slate-500 mt-1">To finish a match use "Declare Results & Pay". To skip it use "Not Holding (Cancel)".</p>
                 </div>
               )}
 
