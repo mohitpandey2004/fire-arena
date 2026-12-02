@@ -609,16 +609,45 @@ export default function AdminPage() {
     }
   };
 
+  // Save Room ID & Password privately (joined players see them in My Matches immediately)
+  const saveRoomCredentials = async (tourneyId: string): Promise<boolean> => {
+    const typed = roomCreds[tourneyId] || ({} as any);
+    const saved = roomCredsSaved[tourneyId] || ({} as any);
+    const roomId = String(typed.roomId ?? saved.room_id ?? '').trim();
+    const roomPass = String(typed.roomPass ?? saved.room_password ?? '').trim();
+    if (!roomId || !roomPass) {
+      alert('Pehle Room ID aur Password dono daalo.');
+      return false;
+    }
+    const { error } = await supabase.from('tournament_room_credentials').upsert({
+      tournament_id: tourneyId,
+      room_id: roomId,
+      room_password: roomPass,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      alert(error.message || 'Failed to save room details');
+      return false;
+    }
+    setRoomCredsSaved((prev) => ({ ...prev, [tourneyId]: { tournament_id: tourneyId, room_id: roomId, room_password: roomPass } }));
+    return true;
+  };
+
+  const handleSaveRoom = async (tourneyId: string) => {
+    if (await saveRoomCredentials(tourneyId)) {
+      alert('✅ Room ID & Password save ho gaye. Joined players ko My Matches me dikh rahe hain.');
+    }
+  };
+
   const handleBroadcastRoom = async (tourneyId: string) => {
-    const creds = roomCreds[tourneyId];
-    if (!creds?.roomId || !creds?.roomPass) {
-      alert('Please enter Room ID and Password before broadcasting.');
-      return;
+    const saved = roomCredsSaved[tourneyId];
+    const typed = roomCreds[tourneyId];
+    // make sure the latest typed values are saved before going live
+    if (typed || !saved) {
+      if (!(await saveRoomCredentials(tourneyId))) return;
     }
     try {
-      // 1. Make the match live (only from Upcoming)
       const { data: updated, error } = await supabase.from('tournaments').update({
-        youtube_live_url: creds.streamUrl || null,
         status: 'live',
       }).eq('id', tourneyId).eq('status', 'upcoming').select('id');
 
@@ -628,20 +657,10 @@ export default function AdminPage() {
         loadAdminData();
         return;
       }
-
-      // 2. Save Room ID/Password privately - only joined players (and admin) can read them
-      const { error: credErr } = await supabase.from('tournament_room_credentials').upsert({
-        tournament_id: tourneyId,
-        room_id: creds.roomId.trim(),
-        room_password: creds.roomPass.trim(),
-        updated_at: new Date().toISOString(),
-      });
-      if (credErr) throw credErr;
-
-      alert('🚀 Match is LIVE! Room ID & Password sirf joined players ko dikhenge.');
+      alert('🚀 Match is LIVE!');
       loadAdminData();
     } catch (err: any) {
-      alert(err.message || 'Failed to broadcast room');
+      alert(err.message || 'Failed to go live');
     }
   };
 
@@ -1097,7 +1116,7 @@ export default function AdminPage() {
                 </div>
                 {t.status === 'upcoming' && (
                   <p className="text-[11px] text-amber-400">
-                    Next step: match time par Room ID + Password daalke "Go Live" dabao. Time + 5 min tak live nahi kiya to match apne aap Not Held ho jayega. Match nahi karwana to "Not Holding (Cancel)" dabao.
+                    Step 1: Room ID + Password daalke "Save" dabao (joined players ko dikhne lagega). Step 2: sab join kar lein to "Go Live" dabao. Time + 5 min tak live nahi kiya to match apne aap Not Held ho jayega. Match nahi karwana to "Not Holding (Cancel)" dabao.
                   </p>
                 )}
                 {(t.status === 'live' || t.status === 'result_pending') && (
@@ -1113,12 +1132,12 @@ export default function AdminPage() {
                   </div>
                 )}
 
-                {t.status === 'upcoming' && (
+                {(t.status === 'upcoming' || t.status === 'live') && (
                   <div className="bg-[#0B0E14] p-3.5 rounded-xl border border-white/5 space-y-2">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                      Go Live: Room ID & Password (players ko dikhega, match Live ho jayega)
+                      Room ID & Password (sirf joined players ko dikhega)
                     </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
                         type="text"
                         placeholder="Custom Room ID"
@@ -1133,13 +1152,26 @@ export default function AdminPage() {
                         onChange={(e) => setRoomCreds(prev => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), roomPass: e.target.value } }))}
                         className="bg-[#151A23] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white"
                       />
-                      <button
-                        onClick={() => handleBroadcastRoom(t.id)}
-                        className="py-1.5 px-3 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase rounded-xl transition-all shadow-lg shadow-red-600/30 flex items-center justify-center gap-1.5"
-                      >
-                        <Radio size={14} /> Go Live
-                      </button>
                     </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleSaveRoom(t.id)}
+                        className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase rounded-xl transition-all flex items-center justify-center gap-1.5"
+                      >
+                        <Check size={14} /> Save (Players ko dikhao)
+                      </button>
+                      {t.status === 'upcoming' && (
+                        <button
+                          onClick={() => handleBroadcastRoom(t.id)}
+                          className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase rounded-xl transition-all shadow-lg shadow-red-600/30 flex items-center justify-center gap-1.5"
+                        >
+                          <Radio size={14} /> Go Live
+                        </button>
+                      )}
+                    </div>
+                    {roomCredsSaved[t.id] && (
+                      <p className="text-[10px] text-emerald-400">✔ Saved: Room ID {roomCredsSaved[t.id].room_id} • Password {roomCredsSaved[t.id].room_password}</p>
+                    )}
                   </div>
                 )}
               </div>
