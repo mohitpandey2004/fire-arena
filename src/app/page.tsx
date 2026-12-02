@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
-import { Flame, Users, Clock, ChevronRight, MessageCircle } from 'lucide-react';
+import { Flame, Users, Clock, ChevronRight, MessageCircle, Trophy } from 'lucide-react';
 
 export default function HomePage() {
   const [tournaments, setTournaments] = useState<any[]>([]);
@@ -11,17 +11,49 @@ export default function HomePage() {
   const [countdowns, setCountdowns] = useState<{ [id: string]: { text: string; isUrgent: boolean } }>({});
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('ALL');
+  const [winners, setWinners] = useState<{ [tid: string]: any[] }>({});
+  const [nowTick, setNowTick] = useState(Date.now());
+
+  const loadTournaments = async () => {
+    // Matches the admin did not start within 5 minutes of match time become "Not Held"
+    await supabase.rpc('auto_cancel_overdue_tournaments');
+
+    const { data: tList } = await supabase
+      .from('tournaments')
+      .select('*')
+      .order('match_time', { ascending: true });
+    if (tList) {
+      setTournaments(tList);
+
+      // Winners of completed matches
+      const doneIds = tList.filter((t: any) => t.status === 'completed').map((t: any) => t.id);
+      if (doneIds.length > 0) {
+        const { data: regs } = await supabase
+          .from('tournament_registrations')
+          .select('tournament_id, user_id, team_name, placement_rank, winning_cash_earned')
+          .in('tournament_id', doneIds)
+          .gt('winning_cash_earned', 0);
+        if (regs && regs.length > 0) {
+          const ids = Array.from(new Set(regs.map((r: any) => r.user_id)));
+          const { data: profs } = await supabase.from('profiles').select('id, in_game_name, full_name').in('id', ids);
+          const names: { [id: string]: string } = {};
+          (profs || []).forEach((p: any) => { names[p.id] = p.in_game_name || p.full_name || 'Player'; });
+          const grouped: { [tid: string]: any[] } = {};
+          regs.forEach((r: any) => {
+            (grouped[r.tournament_id] = grouped[r.tournament_id] || []).push({ ...r, name: names[r.user_id] || 'Player' });
+          });
+          Object.values(grouped).forEach((arr) => arr.sort((a, b) => (a.placement_rank || 99) - (b.placement_rank || 99)));
+          setWinners(grouped);
+        }
+      }
+    }
+  };
 
   useEffect(() => {
     async function loadHome() {
-      // 1. Tournaments
-      const { data: tList } = await supabase
-        .from('tournaments')
-        .select('*')
-        .order('match_time', { ascending: true });
-      if (tList) setTournaments(tList);
+      await loadTournaments();
 
-      // 2. Settings (Ticker & WhatsApp)
+      // Settings (Ticker & WhatsApp)
       try {
         const { data: sett } = await supabase
           .from('platform_settings')
@@ -39,6 +71,11 @@ export default function HomePage() {
       setLoading(false);
     }
     loadHome();
+
+    // refresh every minute so stages change without reloading
+    const refresh = setInterval(loadTournaments, 60000);
+    return () => clearInterval(refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Update countdowns every second
@@ -56,11 +93,11 @@ export default function HomePage() {
         if (t.status === 'completed') {
           updated[t.id] = { text: 'Match Completed', isUrgent: false };
         } else if (t.status === 'cancelled') {
-          updated[t.id] = { text: 'Match Cancelled', isUrgent: false };
+          updated[t.id] = { text: 'Match Not Held', isUrgent: false };
         } else if (t.status === 'live') {
           updated[t.id] = { text: '🔴 MATCH LIVE', isUrgent: true };
         } else if (diff <= 0) {
-          updated[t.id] = { text: 'TIMES UP / STARTING', isUrgent: true };
+          updated[t.id] = { text: 'Waiting for admin to start', isUrgent: true };
         } else {
           const hours = Math.floor(diff / (1000 * 60 * 60));
           const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
@@ -75,19 +112,24 @@ export default function HomePage() {
       });
 
       setCountdowns(updated);
+      setNowTick(now);
     }, 1000);
 
     return () => clearInterval(interval);
   }, [tournaments]);
 
-  const filteredTournaments = tournaments.filter((t) => {
-    const ended = t.status === 'completed' || t.status === 'cancelled';
-    if (filter === 'PAST') return ended;
-    if (ended) return false;
+  const matchesFilter = (t: any) => {
     if (filter === 'ALL') return true;
     if (filter === 'VIP ONLY') return t.is_vip_only;
     return t.game_mode?.toUpperCase() === filter;
-  });
+  };
+
+  const sections = [
+    { key: 'upcoming', title: '⏳ Upcoming', list: tournaments.filter((t) => t.status === 'upcoming' && matchesFilter(t)), empty: 'No upcoming matches right now.' },
+    { key: 'live', title: '🔴 Live', list: tournaments.filter((t) => (t.status === 'live' || t.status === 'result_pending') && matchesFilter(t)), empty: 'No match is live right now.' },
+    { key: 'completed', title: '✅ Completed', list: tournaments.filter((t) => t.status === 'completed' && matchesFilter(t)).reverse(), empty: 'No completed matches yet.' },
+    { key: 'cancelled', title: '🚫 Match Not Held', list: tournaments.filter((t) => t.status === 'cancelled' && matchesFilter(t)).reverse(), empty: 'No cancelled matches.' },
+  ];
 
   return (
     <div className="space-y-6">
@@ -128,7 +170,7 @@ export default function HomePage() {
 
       {/* Filter Chips */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {['ALL', 'SQUAD', 'DUO', 'SOLO', 'VIP ONLY', 'PAST'].map((tab) => (
+        {['ALL', 'SQUAD', 'DUO', 'SOLO', 'VIP ONLY'].map((tab) => (
           <button
             key={tab}
             onClick={() => setFilter(tab)}
@@ -143,18 +185,24 @@ export default function HomePage() {
         ))}
       </div>
 
-      {/* Tournament Cards Grid */}
       {loading ? (
         <div className="text-center py-12 text-slate-400">Loading Tournaments...</div>
-      ) : filteredTournaments.length === 0 ? (
-        <div className="text-center py-12 text-slate-500 text-xs">{filter === 'PAST' ? 'No past matches yet.' : 'No tournaments available right now.'}</div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredTournaments.map((t) => {
+        sections.map((sec) => (
+          <div key={sec.key} className="space-y-3">
+            <h2 className="text-sm font-black text-white uppercase tracking-wider">
+              {sec.title} <span className="text-slate-500">({sec.list.length})</span>
+            </h2>
+            {sec.list.length === 0 ? (
+              <div className="text-center py-4 text-slate-600 text-xs bg-[#151A23]/50 border border-white/5 rounded-2xl">{sec.empty}</div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {sec.list.map((t) => {
             const cd = countdowns[t.id];
             const isLive = t.status === 'live';
             const isEnded = t.status === 'completed' || t.status === 'cancelled';
             const isFull = (t.joined_slots || 0) >= t.max_slots;
+            const isClosed = t.status === 'upcoming' && new Date(t.match_time).getTime() <= nowTick;
 
             return (
               <div
@@ -212,6 +260,27 @@ export default function HomePage() {
                   </div>
                 </div>
 
+
+                {t.status === 'cancelled' && (
+                  <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 text-xs text-red-300">
+                    <span className="font-black uppercase text-[10px] block text-red-400 mb-0.5">Reason</span>
+                    {t.cancel_reason || 'Admin did not hold this match.'}
+                    <span className="block text-[10px] text-slate-500 mt-1">Entry fees were refunded to your wallet.</span>
+                  </div>
+                )}
+
+                {t.status === 'completed' && (winners[t.id] || []).length > 0 && (
+                  <div className="bg-[#0B0E14] border border-white/5 rounded-xl p-3 space-y-1">
+                    <span className="text-[10px] font-black uppercase text-[#FFB800] flex items-center gap-1"><Trophy size={12} /> Winners</span>
+                    {(winners[t.id] || []).slice(0, 5).map((w: any, i: number) => (
+                      <div key={i} className="flex justify-between text-xs text-slate-300">
+                        <span>#{w.placement_rank || '-'} {w.name}</span>
+                        <span className="font-black text-[#00E676]">₹{w.winning_cash_earned}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {/* Action / Countdown */}
                 <div className="pt-2 flex items-center justify-between gap-3 border-t border-white/5">
                   <div className="flex items-center gap-1.5">
@@ -230,10 +299,14 @@ export default function HomePage() {
                     </Link>
                   ) : isEnded ? (
                     <span className="px-4 py-2 bg-slate-800 text-slate-500 font-bold text-xs uppercase rounded-xl">
-                      {t.status === 'cancelled' ? 'CANCELLED' : 'COMPLETED'}
+                      {t.status === 'cancelled' ? 'NOT HELD' : 'COMPLETED'}
+                    </span>
+                  ) : isClosed ? (
+                    <span className="px-4 py-2 bg-slate-800 text-slate-400 font-bold text-xs uppercase rounded-xl">
+                      CLOSED
                     </span>
                   ) : isFull ? (
-                    <span className="px-4 py-2 bg-slate-800 text-slate-500 font-bold text-xs uppercase rounded-xl">
+                    <span className="px-4 py-2 bg-slate-800 text-slate-400 font-bold text-xs uppercase rounded-xl">
                       FULL
                     </span>
                   ) : (
@@ -248,7 +321,10 @@ export default function HomePage() {
               </div>
             );
           })}
-        </div>
+              </div>
+            )}
+          </div>
+        ))
       )}
 
       {/* Floating WhatsApp Support Button */}
