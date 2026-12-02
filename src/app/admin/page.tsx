@@ -95,58 +95,46 @@ export default function AdminPage() {
   const loadAdminData = async () => {
     setLoading(true);
 
-    // Matches that were not started by admin within 5 minutes of their time become "Not Held" (+ refunds)
-    await supabase.rpc('auto_cancel_overdue_tournaments');
-    {
-      const { data: rc } = await supabase.from('tournament_room_credentials').select('*');
-      const m: { [id: string]: any } = {};
-      (rc || []).forEach((r: any) => { m[r.tournament_id] = r; });
-      setRoomCredsSaved(m);
-    }
+    // All requests run at the same time (much faster than one after another)
+    const [rcRes, pRes, wRes, wdRes, dRes, tRes, bRes, sRes] = await Promise.all([
+      supabase.from('tournament_room_credentials').select('*'),
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+      supabase.from('wallets').select('*'),
+      supabase.from('withdrawals').select('*').order('created_at', { ascending: false }),
+      supabase.from('deposits').select('*').order('created_at', { ascending: false }),
+      // Matches the admin did not start within 5 minutes of match time become "Not Held" (+ refunds), then load
+      Promise.resolve(supabase.rpc('auto_cancel_overdue_tournaments')).then(() =>
+        supabase.from('tournaments').select('*').order('match_time', { ascending: false })
+      ),
+      supabase.from('uid_blacklist').select('*').order('banned_at', { ascending: false }),
+      supabase.from('platform_settings').select('*').limit(1).maybeSingle(),
+    ]);
 
-    // 1. Load Profiles & Create Fast Lookup Map
-    const { data: pList } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
+    const m: { [id: string]: any } = {};
+    (rcRes.data || []).forEach((r: any) => { m[r.tournament_id] = r; });
+    setRoomCredsSaved(m);
+
     const pMap: { [id: string]: any } = {};
-    if (pList) {
-      setPlayers(pList);
-      pList.forEach((p) => { pMap[p.id] = p; });
+    if (pRes.data) {
+      setPlayers(pRes.data);
+      pRes.data.forEach((p: any) => { pMap[p.id] = p; });
       setPlayerMap(pMap);
     }
 
-    // 2. Load Wallets
-    const { data: wals } = await supabase.from('wallets').select('*');
     const wMap: { [id: string]: any } = {};
-    if (wals) {
-      wals.forEach((w) => { wMap[w.user_id] = w; });
+    if (wRes.data) {
+      wRes.data.forEach((w: any) => { wMap[w.user_id] = w; });
       setWalletMap(wMap);
     }
 
-    // 3. Load Withdrawals (Direct select without foreign key conflicts)
-    const { data: wList, error: wErr } = await supabase
-      .from('withdrawals')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (wErr) console.error('Withdrawals fetch error:', wErr);
-    if (wList) setWithdrawals(wList);
+    if (wdRes.error) console.error('Withdrawals fetch error:', wdRes.error);
+    if (wdRes.data) setWithdrawals(wdRes.data);
+    if (dRes.error) console.error('Deposits fetch error:', dRes.error);
+    if (dRes.data) setDeposits(dRes.data);
+    if (tRes.data) setTournaments(tRes.data);
+    if (bRes.data) setBlacklist(bRes.data);
 
-    // 4. Load Deposits
-    const { data: dList, error: dErr } = await supabase
-      .from('deposits')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (dErr) console.error('Deposits fetch error:', dErr);
-    if (dList) setDeposits(dList);
-
-    // 5. Load Tournaments
-    const { data: tList } = await supabase.from('tournaments').select('*').order('match_time', { ascending: false });
-    if (tList) setTournaments(tList);
-
-    // 6. Blacklist
-    const { data: bList } = await supabase.from('uid_blacklist').select('*').order('banned_at', { ascending: false });
-    if (bList) setBlacklist(bList);
-
-    // 7. Settings
-    const { data: sett } = await supabase.from('platform_settings').select('*').limit(1).maybeSingle();
+    const sett: any = sRes.data;
     if (sett) {
       if (sett.id) setSettingsId(String(sett.id));
       setQrUrl(sett.admin_qr_url || '');
