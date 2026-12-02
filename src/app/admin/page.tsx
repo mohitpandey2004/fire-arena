@@ -1062,6 +1062,34 @@ export default function AdminPage() {
                   </div>
                 </div>
 
+                {/* Stage guide: what the admin should do next */}
+                <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider">
+                  {[
+                    { k: 'upcoming', l: 'Upcoming' },
+                    { k: 'live', l: 'Live' },
+                    { k: 'completed', l: 'Completed' },
+                  ].map((st, i) => {
+                    const cur = t.status === 'result_pending' ? 'live' : t.status;
+                    return (
+                      <React.Fragment key={st.k}>
+                        {i > 0 && <span className="text-slate-600">→</span>}
+                        <span className={`px-2 py-1 rounded-lg ${cur === st.k ? 'bg-[#FF4D00] text-black' : 'bg-white/5 text-slate-500'}`}>{st.l}</span>
+                      </React.Fragment>
+                    );
+                  })}
+                  {t.status === 'cancelled' && <span className="px-2 py-1 rounded-lg bg-red-900/40 text-red-300">Not Held</span>}
+                </div>
+                {t.status === 'upcoming' && (
+                  <p className="text-[11px] text-amber-400">
+                    Next step: match time par Room ID + Password daalke "Go Live" dabao. Time + 5 min tak live nahi kiya to match apne aap Not Held ho jayega. Match nahi karwana to "Not Holding (Cancel)" dabao.
+                  </p>
+                )}
+                {(t.status === 'live' || t.status === 'result_pending') && (
+                  <p className="text-[11px] text-amber-400">
+                    Next step: match khatam hone par "Declare Results & Pay" dabao — result dene par match Completed me chala jayega.
+                  </p>
+                )}
+
                 {t.status === 'cancelled' && (
                   <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 text-xs text-red-300">
                     <span className="font-black uppercase text-[10px] block text-red-400 mb-0.5">Reason shown to players</span>
@@ -1072,7 +1100,7 @@ export default function AdminPage() {
                 {t.status === 'upcoming' && (
                   <div className="bg-[#0B0E14] p-3.5 rounded-xl border border-white/5 space-y-2">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                      Broadcast Custom Room Credentials (Unlocks for Registered Players)
+                      Go Live: Room ID & Password (players ko dikhega, match Live ho jayega)
                     </span>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <input
@@ -1093,7 +1121,7 @@ export default function AdminPage() {
                         onClick={() => handleBroadcastRoom(t.id)}
                         className="py-1.5 px-3 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase rounded-xl transition-all shadow-lg shadow-red-600/30 flex items-center justify-center gap-1.5"
                       >
-                        <Radio size={14} /> Broadcast & Make Live
+                        <Radio size={14} /> Go Live
                       </button>
                     </div>
                   </div>
