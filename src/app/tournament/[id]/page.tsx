@@ -14,6 +14,7 @@ export default function TournamentDetailPage() {
   const [activeTab, setActiveTab] = useState<'rules' | 'prizes' | 'players' | 'stream'>('rules');
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const [myId, setMyId] = useState<string | null>(null);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [modalError, setModalError] = useState('');
   const [teamName, setTeamName] = useState('');
@@ -31,6 +32,7 @@ export default function TournamentDetailPage() {
       // 1. Current user profile for auto-fill
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user) {
+        setMyId(session.user.id);
         const { data: prof } = await supabase
           .from('profiles')
           .select('in_game_name, free_fire_uid')
@@ -160,6 +162,7 @@ export default function TournamentDetailPage() {
   const isLive = tournament.status === 'live';
   const isEnded = tournament.status === 'completed' || tournament.status === 'cancelled';
   const notEnoughSlots = slotsLeft < requiredCount;
+  const alreadyJoined = !!myId && participants.some((p: any) => p.user_id === myId);
   const isClosed = tournament.status === 'upcoming' && new Date(tournament.match_time).getTime() <= Date.now();
 
   // Dynamic Prize Calculation from actual tournament prize pool
@@ -228,6 +231,13 @@ export default function TournamentDetailPage() {
               className="w-full py-4 bg-gradient-to-r from-red-600 to-rose-700 hover:brightness-110 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-red-600/30 transition-all flex items-center justify-center gap-2 animate-pulse"
             >
               🔴 MATCH IS LIVE • WATCH STREAM (REGISTRATION CLOSED)
+            </button>
+          ) : alreadyJoined ? (
+            <button
+              disabled
+              className="w-full py-4 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-black text-sm uppercase tracking-wider rounded-2xl cursor-not-allowed"
+            >
+              ✅ JOINED • Room ID will appear in My Matches
             </button>
           ) : isEnded ? (
             <button
