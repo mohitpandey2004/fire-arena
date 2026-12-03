@@ -2,7 +2,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Swords, Trophy, Wallet, User } from 'lucide-react';
+import { Home, Swords, Trophy, Wallet, User, Headphones } from 'lucide-react';
 
 export function BottomNav() {
   const pathname = usePathname();
@@ -10,6 +10,7 @@ export function BottomNav() {
   const links = [
     { href: '/', label: 'Home', icon: Home },
     { href: '/challenges', label: 'Challenges', icon: Swords },
+    { href: '/voice', label: 'Voice', icon: Headphones },
     { href: '/my-matches', label: 'Matches', icon: Trophy },
     { href: '/wallet', label: 'Wallet', icon: Wallet },
     { href: '/profile', label: 'Profile', icon: User },
