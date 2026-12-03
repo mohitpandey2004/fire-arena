@@ -2,7 +2,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
-import { User, Trophy, Flame, ShieldCheck, Share2, Download, LogOut, Check, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { User, Trophy, Flame, ShieldCheck, Share2, Download, LogOut, Check, Image as ImageIcon, Sparkles, Pencil, X } from 'lucide-react';
 
 const AVATAR_OPTIONS = [
   'https://images.unsplash.com/photo-1566492031773-4f4e44671857?w=150&auto=format&fit=crop&q=80',
@@ -26,6 +26,8 @@ export default function ProfilePage() {
   const [upiId, setUpiId] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
   const [copiedRef, setCopiedRef] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     async function loadProfile() {
@@ -36,11 +38,18 @@ export default function ProfilePage() {
       }
       setUserEmail(session.user?.email || '');
 
-      const { data: prof } = await supabase
+      let { data: prof } = await supabase
         .from('profiles')
         .select('*')
         .eq('id', session.user.id)
-        .single();
+        .maybeSingle();
+
+      if (!prof) {
+        // old account without a profile row: create it so the player can fill details
+        await supabase.rpc('ensure_my_profile');
+        const again = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+        prof = again.data;
+      }
 
       if (prof) {
         setProfile(prof);
@@ -54,7 +63,7 @@ export default function ProfilePage() {
         .from('wallets')
         .select('*')
         .eq('user_id', session.user.id)
-        .single();
+        .maybeSingle();
       if (wall) setWallet(wall);
 
       setLoading(false);
@@ -62,15 +71,32 @@ export default function ProfilePage() {
     loadProfile();
   }, [router]);
 
+  const openEdit = () => {
+    setIgn(profile?.in_game_name || '');
+    setFfUid(profile?.free_fire_uid || '');
+    setUpiId(profile?.upi_id || '');
+    setAvatarUrl(profile?.avatar_url || AVATAR_OPTIONS[0]);
+    setFormError('');
+    setEditOpen(true);
+  };
+
   const handleUpdate = async () => {
+    setFormError('');
+    const name = ign.trim();
+    const uid = ffUid.trim();
+    const upi = upiId.trim();
+    if (!name) return setFormError('In-game name likho.');
+    if (!/^\d{6,15}$/.test(uid)) return setFormError('Free Fire UID sirf number (6 se 15 digit) hona chahiye.');
+    if (upi && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(upi)) return setFormError('UPI ID sahi likho (jaise name@ybl).');
+    if (!profile?.id) return setFormError('Profile load nahi hui, page refresh karo.');
     setSaving(true);
     try {
       const { error } = await supabase
         .from('profiles')
         .update({
-          in_game_name: ign.trim(),
-          free_fire_uid: ffUid.trim(),
-          upi_id: upiId.trim(),
+          in_game_name: name,
+          free_fire_uid: uid,
+          upi_id: upi || null,
           avatar_url: avatarUrl,
         })
         .eq('id', profile.id);
@@ -78,14 +104,15 @@ export default function ProfilePage() {
       if (error) throw error;
       setProfile((prev: any) => ({
         ...prev,
-        in_game_name: ign.trim(),
-        free_fire_uid: ffUid.trim(),
-        upi_id: upiId.trim(),
+        in_game_name: name,
+        free_fire_uid: uid,
+        upi_id: upi || null,
         avatar_url: avatarUrl,
       }));
-      alert('Profile credentials updated successfully!');
+      setEditOpen(false);
     } catch (err: any) {
-      alert(err.message || 'Failed to update profile');
+      const m = String(err?.message || 'Save nahi hua');
+      setFormError(m.includes('blacklist') || m.includes('banned') ? 'Ye UID allowed nahi hai.' : m.includes('duplicate') || m.includes('unique') ? 'Ye UID pehle se kisi aur account me hai.' : m);
     } finally {
       setSaving(false);
     }
@@ -117,7 +144,7 @@ export default function ProfilePage() {
         <div className="flex items-center gap-4">
           <div className="relative group">
             <img
-              src={avatarUrl || AVATAR_OPTIONS[0]}
+              src={profile?.avatar_url || AVATAR_OPTIONS[0]}
               alt="Avatar"
               className="w-16 h-16 rounded-2xl object-cover border-2 border-[#FF4D00] shadow-lg shadow-[#FF4D00]/20"
             />
@@ -134,16 +161,27 @@ export default function ProfilePage() {
             <p className="text-xs text-slate-400 font-mono mt-0.5">
               UID: <span className="text-white font-bold">{profile?.free_fire_uid || 'Not Set'}</span>
             </p>
+            <p className="text-xs text-slate-400 font-mono mt-0.5">
+              UPI: <span className="text-white font-bold">{profile?.upi_id || 'Not Set'}</span>
+            </p>
             <p className="text-[11px] text-slate-500 font-mono mt-0.5">{userEmail}</p>
           </div>
         </div>
 
+        <div className="flex gap-2">
+        <button
+          onClick={openEdit}
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF4D00] hover:brightness-110 text-black border border-[#FF4D00] transition-all text-xs font-black uppercase"
+        >
+          <Pencil size={14} /> {profile?.in_game_name && profile?.free_fire_uid ? 'Edit Profile' : 'Create Profile'}
+        </button>
         <button
           onClick={handleLogout}
           className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-red-500/10 text-slate-400 hover:text-red-400 border border-white/5 transition-all text-xs font-bold"
         >
           <LogOut size={14} /> Logout
         </button>
+        </div>
       </div>
 
       {/* 2. Stats Grid */}
@@ -224,11 +262,19 @@ export default function ProfilePage() {
           </button>
         </div>
 
-        {/* 4. Account Credentials & Avatar Selection */}
-        <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 space-y-4">
-          <h3 className="text-sm font-black text-white uppercase flex items-center gap-2">
-            <Sparkles size={16} className="text-[#FF4D00]" /> Account Credentials
-          </h3>
+      </div>
+      {editOpen && (
+        <div className="fixed inset-0 z-[100] bg-black/70 flex items-center justify-center p-4" onClick={() => setEditOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+<div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 space-y-4 w-full max-w-md max-h-[90vh] overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-white uppercase flex items-center gap-2">
+              <Sparkles size={16} className="text-[#FF4D00]" /> Edit Profile
+            </h3>
+            <button type="button" onClick={() => setEditOpen(false)} className="w-8 h-8 rounded-full bg-white/5 text-slate-300 flex items-center justify-center" aria-label="Close">
+              <X size={16} />
+            </button>
+          </div>
 
           {/* Avatar Selector */}
           <div>
@@ -296,15 +342,19 @@ export default function ProfilePage() {
             </span>
           </div>
 
+          {formError && <div className="rounded-xl p-2.5 text-xs bg-red-500/10 border border-red-500/30 text-red-300">{formError}</div>}
+
           <button
             onClick={handleUpdate}
             disabled={saving}
             className="w-full py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50"
           >
-            {saving ? 'Saving Changes...' : 'SAVE CHANGES'}
+            {saving ? 'Saving...' : 'SAVE KARO'}
           </button>
         </div>
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
