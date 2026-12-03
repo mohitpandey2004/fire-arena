@@ -7,7 +7,7 @@ import { useVoice } from '@/components/VoiceProvider';
 
 // Small bar shown on every page while you are in a voice room (so you can browse the app and keep talking)
 export function VoiceMiniBar() {
-  const { status, room, micOn, toggleMic, leaveRoom, members } = useVoice();
+  const { status, room, micOn, toggleMic, leaveRoom, endRoom, isHost, members } = useVoice();
   const pathname = usePathname();
 
   if (status !== 'connected' || !room || pathname === '/voice') return null;
@@ -29,7 +29,7 @@ export function VoiceMiniBar() {
         {micOn ? <Mic size={16} /> : <MicOff size={16} />}
       </button>
       <button
-        onClick={leaveRoom}
+        onClick={isHost ? endRoom : leaveRoom}
         className="w-9 h-9 rounded-full bg-red-600 text-white flex items-center justify-center"
         aria-label="Leave"
       >
@@ -38,4 +38,3 @@ export function VoiceMiniBar() {
     </div>
   );
 }
-
