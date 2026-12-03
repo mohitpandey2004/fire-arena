@@ -12,7 +12,6 @@ export default function VoicePage() {
   const [roomName, setRoomName] = useState('');
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
-  const [maxP, setMaxP] = useState(10);
   const [chatText, setChatText] = useState('');
   const chatEnd = useRef<HTMLDivElement>(null);
   const inRoom = v.status === 'connected' && !!v.room;
@@ -83,6 +82,24 @@ export default function VoicePage() {
             </button>
           </div>
         </div>
+
+        {v.isHost && (
+          <div className="bg-[#151A23] border border-[#FFB800]/30 rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-black uppercase text-white">Room me kitne log?</div>
+              <div className="text-[10px] text-slate-400">Itne se zyada log join nahi kar paayenge.</div>
+            </div>
+            <select
+              value={v.room.max_participants || 10}
+              onChange={(e) => v.setMaxParticipants(Number(e.target.value))}
+              className="bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-sm font-black text-[#FFB800]"
+            >
+              {[2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {(v.error || v.notice) && (
           <div
@@ -237,29 +254,14 @@ export default function VoicePage() {
           placeholder="Room ka naam (jaise Squad Practice)"
           className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-3 text-sm text-white"
         />
-        <div>
-          <span className="text-[10px] font-black uppercase text-slate-400 block mb-1.5">Kitne log aa sakte hain?</span>
-          <div className="flex flex-wrap gap-1.5">
-            {[4, 5, 6, 8, 10, 12, 15, 20].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setMaxP(n)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black ${maxP === n ? 'bg-[#00E676] text-black' : 'bg-[#0B0E14] border border-white/10 text-slate-300'}`}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-        </div>
         <button
           disabled={v.status === 'connecting' || !roomName.trim()}
-          onClick={() => v.createRoom(roomName.trim(), maxP)}
+          onClick={() => v.createRoom(roomName.trim())}
           className="w-full py-3 bg-[#00E676] disabled:opacity-40 text-black font-black text-xs uppercase tracking-wider rounded-xl"
         >
           {v.status === 'connecting' ? 'Ban raha hai…' : 'Room banao'}
         </button>
-        <p className="text-[10px] text-slate-500">Room banate hi aap host ban jaoge. Host kisi ko mute ya kick kar sakta hai. Code dost ko bhejo.</p>
+        <p className="text-[10px] text-slate-500">Room banate hi aap host ban jaoge. Room ke andar aap limit chun sakte ho ki kitne log aa sakte hain. Host kisi ko mute ya kick kar sakta hai.</p>
       </div>
     </div>
   );
