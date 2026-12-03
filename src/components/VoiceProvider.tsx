@@ -12,7 +12,9 @@ export type VoiceMember = {
   isMe: boolean;
 };
 
-type VoiceRoomInfo = { id: string; name: string; code: string; host_id: string };
+type VoiceRoomInfo = { id: string; name: string; code: string; host_id: string; max_participants?: number };
+
+export type ChatMessage = { id: string; from: string; name: string; text: string; ts: number; mine: boolean };
 
 type VoiceCtx = {
   status: 'idle' | 'connecting' | 'connected';
@@ -22,7 +24,11 @@ type VoiceCtx = {
   micOn: boolean;
   error: string;
   notice: string;
-  createRoom: (name: string) => Promise<void>;
+  messages: ChatMessage[];
+  unread: number;
+  sendChat: (text: string) => Promise<void>;
+  markChatRead: () => void;
+  createRoom: (name: string, max?: number) => Promise<void>;
   joinRoom: (code: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
   endRoom: () => Promise<void>;
@@ -71,6 +77,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const [micOn, setMicOn] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [unread, setUnread] = useState(0);
 
   const refreshMembers = useCallback(() => {
     const r = roomRef.current;
@@ -110,6 +118,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     setRoom(null);
     setMembers([]);
     setIsHost(false);
+    setMessages([]);
+    setUnread(0);
     try {
       if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata = null;
@@ -151,6 +161,19 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         .on(RoomEvent.TrackUnsubscribed, (track, _pub, participant) => {
           track.detach().forEach((el) => el.remove());
           audioEls.current.delete(`${participant.identity}-${track.sid}`);
+        })
+        .on(RoomEvent.DataReceived, (payload: Uint8Array, participant: any, _kind: any, topic?: string) => {
+          if (topic !== 'chat') return;
+          try {
+            const text = String(JSON.parse(new TextDecoder().decode(payload))?.t || '').slice(0, 300);
+            if (!text) return;
+            setMessages((prev) =>
+              [...prev, { id: `${Date.now()}-${Math.random()}`, from: participant?.identity || '', name: participant?.name || 'Player', text, ts: Date.now(), mine: false }].slice(-100)
+            );
+            setUnread((n) => n + 1);
+          } catch {
+            // ignore bad message
+          }
         })
         .on(RoomEvent.Disconnected, (reason) => {
           if (reason === DisconnectReason.PARTICIPANT_REMOVED) {
@@ -209,11 +232,11 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createRoom = useCallback(
-    async (name: string) => {
+    async (name: string, max: number = 10) => {
       if (roomRef.current) return;
       setError('');
       setNotice('');
-      const { data, error: rpcErr } = await supabase.rpc('create_voice_room', { p_name: name });
+      const { data, error: rpcErr } = await supabase.rpc('create_voice_room', { p_name: name, p_max: max });
       if (rpcErr) {
         setError(rpcErr.message);
         return;
@@ -242,6 +265,22 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     }
     await leaveRoom();
   }, [room, leaveRoom]);
+
+  const sendChat = useCallback(async (text: string) => {
+    const r = roomRef.current;
+    const t = text.trim().slice(0, 300);
+    if (!r || !t) return;
+    try {
+      await r.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ t })), { reliable: true, topic: 'chat' });
+      setMessages((prev) =>
+        [...prev, { id: `${Date.now()}-${Math.random()}`, from: r.localParticipant.identity, name: r.localParticipant.name || 'Aap', text: t, ts: Date.now(), mine: true }].slice(-100)
+      );
+    } catch {
+      setError('Message nahi gaya, dubara try karo.');
+    }
+  }, []);
+
+  const markChatRead = useCallback(() => setUnread(0), []);
 
   const toggleMic = useCallback(async () => {
     const r = roomRef.current;
@@ -294,6 +333,10 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         micOn,
         error,
         notice,
+        messages,
+        unread,
+        sendChat,
+        markChatRead,
         createRoom,
         joinRoom,
         leaveRoom,
