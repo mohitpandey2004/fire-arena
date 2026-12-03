@@ -28,6 +28,7 @@ type VoiceCtx = {
   unread: number;
   sendChat: (text: string) => Promise<void>;
   markChatRead: () => void;
+  setMaxParticipants: (n: number) => Promise<void>;
   createRoom: (name: string, max?: number) => Promise<void>;
   joinRoom: (code: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
@@ -163,6 +164,17 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
           audioEls.current.delete(`${participant.identity}-${track.sid}`);
         })
         .on(RoomEvent.DataReceived, (payload: Uint8Array, participant: any, _kind: any, topic?: string) => {
+          if (topic === 'cap') {
+            try {
+              const n = Number(JSON.parse(new TextDecoder().decode(payload))?.max);
+              if (participant?.identity === hostIdRef.current && n >= 2 && n <= 20) {
+                setRoom((r) => (r ? { ...r, max_participants: n } : r));
+              }
+            } catch {
+              // ignore
+            }
+            return;
+          }
           if (topic !== 'chat') return;
           try {
             const text = String(JSON.parse(new TextDecoder().decode(payload))?.t || '').slice(0, 300);
@@ -282,6 +294,30 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
   const markChatRead = useCallback(() => setUnread(0), []);
 
+  const setMaxParticipants = useCallback(
+    async (n: number) => {
+      const r = roomRef.current;
+      if (!room || !r) return;
+      if (n < r.remoteParticipants.size + 1) {
+        setError(`Abhi room me ${r.remoteParticipants.size + 1} log hain, isse kam limit nahi ho sakti.`);
+        return;
+      }
+      const { data, error: e } = await supabase.rpc('set_voice_room_max', { p_room_id: room.id, p_max: n });
+      if (e || !data?.success) {
+        setError(e?.message || data?.error || 'Limit set nahi hui.');
+        return;
+      }
+      setRoom({ ...room, max_participants: n });
+      setNotice(`Room limit ${n} log set ho gayi.`);
+      try {
+        await r.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ max: n })), { reliable: true, topic: 'cap' });
+      } catch {
+        // others will see the new limit on next join
+      }
+    },
+    [room]
+  );
+
   const toggleMic = useCallback(async () => {
     const r = roomRef.current;
     if (!r) return;
@@ -337,6 +373,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         unread,
         sendChat,
         markChatRead,
+        setMaxParticipants,
         createRoom,
         joinRoom,
         leaveRoom,
