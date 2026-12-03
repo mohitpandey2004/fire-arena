@@ -128,7 +128,7 @@ export default function VoicePage() {
           >
             {v.micOn ? <Mic size={26} /> : <MicOff size={26} />}
           </button>
-          <button onClick={v.leaveRoom} className="w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg" aria-label="Leave">
+          <button onClick={v.isHost ? v.endRoom : v.leaveRoom} className="w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg" aria-label="Leave">
             <PhoneOff size={26} />
           </button>
         </div>
@@ -201,4 +201,3 @@ export default function VoicePage() {
     </div>
   );
 }
-
