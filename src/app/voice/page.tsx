@@ -1,7 +1,7 @@
 "use client";
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Mic, MicOff, PhoneOff, Copy, Check, Share2, Crown, UserX, VolumeX, Headphones, Plus, LogIn } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Copy, Check, Share2, Crown, UserX, VolumeX, Headphones, Plus, LogIn, Send, MessageCircle, Users } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useVoice } from '@/components/VoiceProvider';
 
@@ -12,6 +12,18 @@ export default function VoicePage() {
   const [roomName, setRoomName] = useState('');
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
+  const [maxP, setMaxP] = useState(10);
+  const [chatText, setChatText] = useState('');
+  const chatEnd = useRef<HTMLDivElement>(null);
+  const inRoom = v.status === 'connected' && !!v.room;
+
+  useEffect(() => {
+    if (inRoom) {
+      v.markChatRead();
+      chatEnd.current?.scrollIntoView({ block: 'nearest' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v.messages.length, inRoom]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => setLoggedIn(!!session));
@@ -82,7 +94,7 @@ export default function VoicePage() {
         )}
 
         <div className="bg-[#151A23] border border-white/10 rounded-3xl p-4 space-y-2">
-          <h2 className="text-xs font-black uppercase text-slate-400">Room me ({v.members.length})</h2>
+          <h2 className="text-xs font-black uppercase text-slate-400 flex items-center gap-1.5"><Users size={13} /> Room me ({v.members.length}{v.room.max_participants ? `/${v.room.max_participants}` : ''})</h2>
           {v.members.map((m) => (
             <div
               key={m.identity}
@@ -118,6 +130,42 @@ export default function VoicePage() {
               )}
             </div>
           ))}
+        </div>
+
+        <div className="bg-[#151A23] border border-white/10 rounded-3xl p-4 space-y-2">
+          <h2 className="text-xs font-black uppercase text-slate-400 flex items-center gap-1.5"><MessageCircle size={13} /> Live Chat</h2>
+          <div className="h-48 overflow-y-auto space-y-1.5 pr-1">
+            {v.messages.length === 0 && <p className="text-[11px] text-slate-500 text-center pt-16">Abhi koi message nahi. Pehla message bhejo.</p>}
+            {v.messages.map((m) => (
+              <div key={m.id} className={`flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[80%] rounded-2xl px-3 py-1.5 text-xs ${m.mine ? 'bg-[#FF4D00] text-black' : 'bg-[#0B0E14] text-white border border-white/5'}`}>
+                  {!m.mine && <div className="text-[9px] font-black text-[#FFB800] mb-0.5">{m.name}</div>}
+                  <span className="break-words">{m.text}</span>
+                </div>
+              </div>
+            ))}
+            <div ref={chatEnd} />
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!chatText.trim()) return;
+              v.sendChat(chatText);
+              setChatText('');
+            }}
+            className="flex gap-2"
+          >
+            <input
+              value={chatText}
+              onChange={(e) => setChatText(e.target.value.slice(0, 300))}
+              placeholder="Message likho…"
+              className="flex-1 bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-sm text-white"
+            />
+            <button type="submit" className="w-10 h-10 rounded-xl bg-[#FF4D00] text-black flex items-center justify-center" aria-label="Send">
+              <Send size={16} />
+            </button>
+          </form>
+          <p className="text-[9px] text-slate-600">Chat save nahi hoti. Room band hote hi sab gayab.</p>
         </div>
 
         <div className="flex items-center justify-center gap-4">
@@ -189,9 +237,24 @@ export default function VoicePage() {
           placeholder="Room ka naam (jaise Squad Practice)"
           className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-3 text-sm text-white"
         />
+        <div>
+          <span className="text-[10px] font-black uppercase text-slate-400 block mb-1.5">Kitne log aa sakte hain?</span>
+          <div className="flex flex-wrap gap-1.5">
+            {[4, 5, 6, 8, 10, 12, 15, 20].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setMaxP(n)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black ${maxP === n ? 'bg-[#00E676] text-black' : 'bg-[#0B0E14] border border-white/10 text-slate-300'}`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
         <button
           disabled={v.status === 'connecting' || !roomName.trim()}
-          onClick={() => v.createRoom(roomName.trim())}
+          onClick={() => v.createRoom(roomName.trim(), maxP)}
           className="w-full py-3 bg-[#00E676] disabled:opacity-40 text-black font-black text-xs uppercase tracking-wider rounded-xl"
         >
           {v.status === 'connecting' ? 'Ban raha hai…' : 'Room banao'}
