@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { InstallPwaPrompt } from '@/components/InstallPwaPrompt';
+import { VoiceProvider } from '@/components/VoiceProvider';
+import { VoiceMiniBar } from '@/components/VoiceMiniBar';
 
 export const metadata: Metadata = {
   title: 'FIRE ARENA - Free Fire Esports Tournaments & PvP',
@@ -20,12 +22,15 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="bg-[#0B0E14] text-white min-h-screen pb-20 lg:pb-8 selection:bg-[#FF4D00] selection:text-black">
-        <Header />
-        <main className="max-w-7xl mx-auto px-4 lg:px-8 py-4">
-          {children}
-        </main>
-        <InstallPwaPrompt />
-        <BottomNav />
+        <VoiceProvider>
+          <Header />
+          <main className="max-w-7xl mx-auto px-4 lg:px-8 py-4">
+            {children}
+          </main>
+          <InstallPwaPrompt />
+          <VoiceMiniBar />
+          <BottomNav />
+        </VoiceProvider>
       </body>
     </html>
   );
