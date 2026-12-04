@@ -281,17 +281,6 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {pages.length > 0 && (
-          <div>
-            <h3 className="text-xs font-black uppercase tracking-widest text-white mb-2">Need Help?</h3>
-            <div className="space-y-2 text-sm text-slate-400">
-              {pages.map((pg) => (
-                <Link key={pg.slug} href={`/p/${pg.slug}`} className="block">{pg.title}</Link>
-              ))}
-            </div>
-          </div>
-        )}
-
         {hasContact && (
           <div>
             <h3 className="text-xs font-black uppercase tracking-widest text-white mb-2">Get In Touch</h3>
@@ -303,7 +292,7 @@ export default function ProfilePage() {
           </div>
         )}
 
-        <div className="pb-2 space-y-1">
+        <div className="pb-2 space-y-1 text-center border-t border-white/5 pt-4">
           <p className="text-[11px] text-slate-500">© {new Date().getFullYear()} {brand}. {cfg.footer_text}</p>
           <p className="text-[11px] text-slate-400 font-bold">Developed by Mohit Pandey</p>
         </div>
