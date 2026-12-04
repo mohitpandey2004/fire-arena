@@ -1,4 +1,5 @@
 "use client";
+import { Coin } from '@/components/Coin';
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
@@ -195,7 +196,7 @@ export default function TournamentDetailPage() {
 
           <div className="text-right">
             <span className="text-xs text-slate-400 uppercase block">Prize Pool</span>
-            <span className="text-3xl font-black text-[#FFB800]">₹{tournament.prize_pool}</span>
+            <span className="text-3xl font-black text-[#FFB800]"><Coin />{tournament.prize_pool}</span>
           </div>
         </div>
 
@@ -203,11 +204,11 @@ export default function TournamentDetailPage() {
         <div className="grid grid-cols-3 gap-3 bg-[#0B0E14] p-3 rounded-2xl border border-white/5 mt-6 text-center">
           <div>
             <span className="text-[10px] text-slate-400 block uppercase">Entry Fee</span>
-            <span className="text-sm font-black text-white">{Number(tournament.entry_fee) === 0 ? 'FREE' : `₹${tournament.entry_fee}`}</span>
+            <span className="text-sm font-black text-white">{Number(tournament.entry_fee) === 0 ? 'FREE' : `${tournament.entry_fee} Coins`}</span>
           </div>
           <div>
             <span className="text-[10px] text-slate-400 block uppercase">Per Kill</span>
-            <span className="text-sm font-black text-[#00E676]">₹{tournament.per_kill_reward}</span>
+            <span className="text-sm font-black text-[#00E676]"><Coin />{tournament.per_kill_reward}</span>
           </div>
           <div>
             <span className="text-[10px] text-slate-400 block uppercase">Slots</span>
@@ -228,7 +229,7 @@ export default function TournamentDetailPage() {
           {isLive ? (
             <button
               onClick={() => setActiveTab('stream')}
-              className="w-full py-4 bg-gradient-to-r from-red-600 to-rose-700 hover:brightness-110 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-red-600/30 transition-all flex items-center justify-center gap-2 animate-pulse"
+              className="w-full py-4 bg-gradient-to-r from-red-600 to-rose-700 hover:brightness-110 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-red-600/30 transition-all flex items-center justify-center gap-2"
             >
               🔴 MATCH IS LIVE • WATCH STREAM (REGISTRATION CLOSED)
             </button>
@@ -318,7 +319,7 @@ export default function TournamentDetailPage() {
           <div className="flex justify-between items-center border-b border-white/5 pb-3">
             <h3 className="font-bold text-white text-base">Rank & Bounty Breakdown</h3>
             <span className="text-xs font-mono text-[#FFB800] bg-[#FFB800]/10 px-2 py-0.5 rounded font-bold">
-              Total Pool: ₹{prizePool}
+              Total Pool: <Coin />{prizePool}
             </span>
           </div>
 
@@ -327,14 +328,14 @@ export default function TournamentDetailPage() {
               <span className="text-slate-300 flex items-center gap-2">
                 <span className="text-base">🥇</span> Rank #1 (Booyah Champion)
               </span>
-              <span className="font-black text-[#FFB800] text-base">₹{rank1Prize}</span>
+              <span className="font-black text-[#FFB800] text-base"><Coin />{rank1Prize}</span>
             </div>
             {rank2Prize > 0 && (
               <div className="flex justify-between py-2.5 items-center">
                 <span className="text-slate-300 flex items-center gap-2">
                   <span className="text-base">🥈</span> Rank #2 (Runner Up)
                 </span>
-                <span className="font-bold text-white">₹{rank2Prize}</span>
+                <span className="font-bold text-white"><Coin />{rank2Prize}</span>
               </div>
             )}
             {rank3Prize > 0 && (
@@ -342,14 +343,14 @@ export default function TournamentDetailPage() {
                 <span className="text-slate-300 flex items-center gap-2">
                   <span className="text-base">🥉</span> Rank #3
                 </span>
-                <span className="font-bold text-white">₹{rank3Prize}</span>
+                <span className="font-bold text-white"><Coin />{rank3Prize}</span>
               </div>
             )}
             <div className="flex justify-between py-2.5 items-center">
               <span className="text-slate-300 flex items-center gap-2">
                 <span className="text-base">🎯</span> Per Kill Bounty Reward
               </span>
-              <span className="font-bold text-[#00E676]">₹{tournament.per_kill_reward} per kill</span>
+              <span className="font-bold text-[#00E676]"><Coin />{tournament.per_kill_reward} per kill</span>
             </div>
           </div>
         </div>
@@ -429,7 +430,7 @@ export default function TournamentDetailPage() {
 
       {/* Dynamic Squad / Duo / Solo Registration Modal */}
       {showJoinModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-[#151A23] border border-white/15 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl relative my-8">
             <div className="flex justify-between items-center border-b border-white/10 pb-3">
               <div>
