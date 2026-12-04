@@ -39,7 +39,7 @@ export function Header() {
   const isAdmin = profile?.role === 'admin' || profile?.role === 'moderator';
 
   return (
-    <header className="sticky top-0 z-40 bg-[#0B0E14]/95 backdrop-blur-md border-b border-white/5 px-3 lg:px-8 py-3 flex items-center justify-between max-w-7xl mx-auto w-full">
+    <header className="sticky top-0 z-40 bg-[#0B0E14] border-b border-white/5 px-3 lg:px-8 py-3 flex items-center justify-between max-w-7xl mx-auto w-full">
       <Link href="/" className="flex items-center gap-2">
         <div className="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-gradient-to-br from-[#FF4D00] to-[#FFB800] flex items-center justify-center shadow-lg shadow-[#FF4D00]/25">
           <Flame className="w-5 h-5 text-black fill-black" />
