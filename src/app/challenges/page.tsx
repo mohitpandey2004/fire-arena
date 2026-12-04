@@ -201,7 +201,7 @@ export default function ChallengesPage() {
     const totalAvail = depBal + winBal;
 
     if (totalAvail < entry) {
-      alert(`Insufficient balance to create challenge! Entry fee is ${entry} Coins. Your balance: ${totalAvail.toFixed(2)} Coins. Please add money to your wallet.`);
+      alert(`Insufficient balance to create challenge! Entry fee is ${entry} Coins. Your balance: ${totalAvail.toFixed(2)} Coins. Please add coins to your wallet.`);
       return;
     }
 
@@ -289,7 +289,7 @@ export default function ChallengesPage() {
       const fee = Number(pvp.entry_fee);
 
       if (totalAvail < fee) {
-        alert(`Insufficient balance! Entry fee is ${fee} Coins. Your balance: ${totalAvail.toFixed(2)} Coins. Please add money to your wallet.`);
+        alert(`Insufficient balance! Entry fee is ${fee} Coins. Your balance: ${totalAvail.toFixed(2)} Coins. Please add coins to your wallet.`);
         return;
       }
 
@@ -357,7 +357,7 @@ export default function ChallengesPage() {
 
       const total = (Number(wallet?.deposit_balance) || 0) + (Number(wallet?.winning_balance) || 0);
       if (total < cost) {
-        alert(`Insufficient balance. ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} costs ${cost} Coins. Your balance: ${total.toFixed(2)} Coins. Please add money to your wallet.`);
+        alert(`Insufficient balance. ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} costs ${cost} Coins. Your balance: ${total.toFixed(2)} Coins. Please add coins to your wallet.`);
         return;
       }
       if (!confirm(`Buy ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} for ${cost} Coins? It is valid for 30 days and will be deducted from your wallet.`)) return;
