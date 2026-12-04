@@ -127,7 +127,8 @@ export default function AdminContentManager() {
       </div>
 
       {sel && (
-        <div className="bg-[#151A23] border border-[#FF4D00]/30 rounded-2xl p-5 space-y-3">
+        <div className="fixed inset-0 z-[100] bg-black/80 overflow-y-auto p-3 flex items-start justify-center" onClick={() => setSel(null)}>
+        <div onClick={(e) => e.stopPropagation()} className="bg-[#151A23] border border-[#FF4D00]/30 rounded-2xl p-5 space-y-3 w-full max-w-lg my-4">
           <h3 className="text-sm font-black text-white uppercase">{sel.id ? 'Page edit karo' : 'Naya page'}</h3>
           <input className={input} value={sel.title} onChange={(e) => setSel({ ...sel, title: e.target.value })} placeholder="Page ka naam (jaise Terms & Conditions)" />
           <textarea
@@ -157,6 +158,7 @@ export default function AdminContentManager() {
               </button>
             )}
           </div>
+        </div>
         </div>
       )}
 
