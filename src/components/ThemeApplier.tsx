@@ -1,32 +1,28 @@
 "use client";
 import { useEffect } from 'react';
 import { supabase } from '@/lib/supabaseClient';
+import { getMe } from '@/lib/userData';
 import { resolveTheme, applyTheme } from '@/components/ThemePicker';
 
 // Applies the player's VIP theme to the whole website (and removes it when the pass expires).
 export function ThemeApplier() {
   useEffect(() => {
     let alive = true;
-    const run = async () => {
+    const run = async (force = false) => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) { applyTheme('normal', 0); return; }
-        const { data } = await supabase
-          .from('profiles')
-          .select('is_vip, vip_tier, vip_expires_at, theme_pref')
-          .eq('id', session.user.id)
-          .maybeSingle();
+        const me = await getMe(force);
         if (!alive) return;
-        const r = resolveTheme(data);
+        if (!me) { applyTheme('normal', 0); return; }
+        const r = resolveTheme(me.profile);
         applyTheme(r.theme, r.until);
       } catch {}
     };
     run();
     const { data: sub } = supabase.auth.onAuthStateChange((e) => {
       if (e === 'SIGNED_OUT') applyTheme('normal', 0);
-      else if (e === 'SIGNED_IN' || e === 'USER_UPDATED') run();
+      else if (e === 'SIGNED_IN' || e === 'USER_UPDATED') run(false);
     });
-    const onChange = () => run();
+    const onChange = () => run(true);
     window.addEventListener('fa-theme-change', onChange);
     return () => {
       alive = false;
@@ -36,4 +32,3 @@ export function ThemeApplier() {
   }, []);
   return null;
 }
-
