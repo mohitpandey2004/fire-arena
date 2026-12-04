@@ -9,7 +9,7 @@ export function BottomNav() {
 
   const links = [
     { href: '/', label: 'Home', icon: Home },
-    { href: '/challenges', label: 'Challenges', icon: Swords },
+    { href: '/challenges', label: 'Scrims', icon: Swords },
     { href: '/voice', label: 'Voice', icon: Headphones },
     { href: '/my-matches', label: 'Matches', icon: Trophy },
     { href: '/wallet', label: 'Wallet', icon: Wallet },
