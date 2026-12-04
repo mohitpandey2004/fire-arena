@@ -14,6 +14,8 @@ export type VoiceMember = {
 
 type VoiceRoomInfo = { id: string; name: string; code: string; host_id: string; max_participants?: number };
 
+export type AudioDev = { id: string; label: string };
+
 export type ChatMessage = { id: string; from: string; name: string; text: string; ts: number; mine: boolean };
 
 type VoiceCtx = {
@@ -28,6 +30,14 @@ type VoiceCtx = {
   unread: number;
   sendChat: (text: string) => Promise<void>;
   markChatRead: () => void;
+  mics: AudioDev[];
+  outputs: AudioDev[];
+  activeMic: string;
+  activeOutput: string;
+  headsetLabel: string;
+  canSelectOutput: boolean;
+  selectMic: (id: string) => Promise<void>;
+  selectOutput: (id: string) => Promise<void>;
   setMaxParticipants: (n: number) => Promise<void>;
   createRoom: (name: string, max?: number) => Promise<void>;
   joinRoom: (code: string) => Promise<void>;
@@ -45,6 +55,33 @@ export function useVoice() {
   const v = useContext(Ctx);
   if (!v) throw new Error('useVoice must be used inside VoiceProvider');
   return v;
+}
+
+const HEADSET_RE = /bluetooth|headset|headphone|earphone|earbud|airpods|buds|wired|hands-free|handsfree|usb|jabra|boat|noise/i;
+
+// A very faint looping sound. It keeps the browser treating this tab as "playing audio",
+// so Android does not freeze the call a few minutes after the app is minimized.
+function makeKeepAliveAudio(): HTMLAudioElement | null {
+  try {
+    const rate = 8000;
+    const secs = 5;
+    const n = rate * secs;
+    const buf = new ArrayBuffer(44 + n * 2);
+    const v = new DataView(buf);
+    const w = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin((2 * Math.PI * 40 * i) / rate) * 12), true);
+    const el = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
+    el.loop = true;
+    el.volume = 1;
+    (el as any).playsInline = true;
+    return el;
+  } catch {
+    return null;
+  }
 }
 
 async function callVoiceFunction(body: any) {
@@ -70,6 +107,12 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const roomRef = useRef<Room | null>(null);
   const audioEls = useRef<Map<string, HTMLMediaElement>>(new Map());
   const hostIdRef = useRef<string>('');
+  const keepAliveRef = useRef<HTMLAudioElement | null>(null);
+  const manualLeaveRef = useRef(false);
+  const lastCodeRef = useRef('');
+  const retryRef = useRef(0);
+  const rejoinRef = useRef<((code: string) => Promise<void>) | null>(null);
+  const leaveRef = useRef<(() => Promise<void>) | null>(null);
 
   const [status, setStatus] = useState<'idle' | 'connecting' | 'connected'>('idle');
   const [room, setRoom] = useState<VoiceRoomInfo | null>(null);
@@ -80,6 +123,28 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [unread, setUnread] = useState(0);
+  const [mics, setMics] = useState<AudioDev[]>([]);
+  const [outputs, setOutputs] = useState<AudioDev[]>([]);
+  const [activeMic, setActiveMic] = useState('');
+  const [activeOutput, setActiveOutput] = useState('');
+  const canSelectOutput = typeof window !== 'undefined' && typeof (HTMLMediaElement.prototype as any).setSinkId === 'function';
+
+  const refreshDevices = useCallback(async () => {
+    try {
+      const list = await navigator.mediaDevices.enumerateDevices();
+      const ins = list.filter((d) => d.kind === 'audioinput' && d.deviceId).map((d, i) => ({ id: d.deviceId, label: d.label || `Mic ${i + 1}` }));
+      const outs = list.filter((d) => d.kind === 'audiooutput' && d.deviceId).map((d, i) => ({ id: d.deviceId, label: d.label || `Speaker ${i + 1}` }));
+      setMics(ins);
+      setOutputs(outs);
+      const r = roomRef.current;
+      if (r) {
+        setActiveMic(r.getActiveDevice('audioinput') || '');
+        setActiveOutput(r.getActiveDevice('audiooutput') || '');
+      }
+    } catch {
+      // device list not available
+    }
+  }, []);
 
   const refreshMembers = useCallback(() => {
     const r = roomRef.current;
@@ -114,6 +179,12 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       }
     });
     audioEls.current.clear();
+    try {
+      keepAliveRef.current?.pause();
+      keepAliveRef.current = null;
+    } catch {
+      // ignore
+    }
     roomRef.current = null;
     setStatus('idle');
     setRoom(null);
@@ -138,7 +209,14 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       const lk = new LkRoom({
         adaptiveStream: false,
         dynacast: true,
-        audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        audioCaptureDefaults: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+          voiceIsolation: true,
+        } as any,
+        publishDefaults: { dtx: true, red: true, audioPreset: { maxBitrate: 32000 } },
       });
       roomRef.current = lk;
       hostIdRef.current = data.room.host_id;
@@ -187,13 +265,23 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
             // ignore bad message
           }
         })
+        .on(RoomEvent.MediaDevicesChanged, refreshDevices)
+        .on(RoomEvent.ActiveDeviceChanged, refreshDevices)
         .on(RoomEvent.Disconnected, (reason) => {
-          if (reason === DisconnectReason.PARTICIPANT_REMOVED) {
-            setNotice('Host ne aapko room se hata diya.');
-          } else if (reason === DisconnectReason.ROOM_DELETED) {
-            setNotice('Host ne room band kar diya.');
-          }
+          const removed = reason === DisconnectReason.PARTICIPANT_REMOVED;
+          const ended = reason === DisconnectReason.ROOM_DELETED;
+          if (removed) setNotice('Host ne aapko room se hata diya.');
+          else if (ended) setNotice('Host ne room band kar diya.');
           cleanup();
+          // connection dropped by itself (app minimized, network change): join back automatically
+          if (!removed && !ended && !manualLeaveRef.current && lastCodeRef.current && retryRef.current < 6) {
+            retryRef.current += 1;
+            setNotice('Connection toot gaya, dobara jud raha hai…');
+            const code = lastCodeRef.current;
+            setTimeout(() => {
+              if (!manualLeaveRef.current && !roomRef.current) rejoinRef.current?.(code);
+            }, Math.min(1500 * retryRef.current, 8000));
+          }
         });
 
       await lk.connect(data.url, data.token);
@@ -203,6 +291,16 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         // browser may need another tap; speaker will start on next interaction
       }
       await lk.localParticipant.setMicrophoneEnabled(true);
+
+      // keep the call alive in background
+      try {
+        if (!keepAliveRef.current) keepAliveRef.current = makeKeepAliveAudio();
+        keepAliveRef.current?.play().catch(() => {});
+      } catch {
+        // ignore
+      }
+      retryRef.current = 0;
+      refreshDevices();
 
       setRoom(data.room);
       setIsHost(!!data.is_host);
@@ -217,19 +315,24 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
             artist: 'Fire Arena',
           });
           navigator.mediaSession.playbackState = 'playing';
+          const noop = () => { keepAliveRef.current?.play().catch(() => {}); };
+          navigator.mediaSession.setActionHandler('play', noop);
+          navigator.mediaSession.setActionHandler('pause', noop);
+          try { navigator.mediaSession.setActionHandler('hangup' as any, () => { leaveRef.current?.(); }); } catch { /* not supported */ }
         }
       } catch {
         // ignore
       }
     },
-    [cleanup, refreshMembers]
+    [cleanup, refreshMembers, refreshDevices]
   );
 
   const joinRoom = useCallback(
     async (code: string) => {
       if (roomRef.current) return;
       setError('');
-      setNotice('');
+      manualLeaveRef.current = false;
+      lastCodeRef.current = code;
       setStatus('connecting');
       try {
         const data = await callVoiceFunction({ action: 'join', code });
@@ -242,6 +345,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     },
     [cleanup, connectWith]
   );
+  rejoinRef.current = joinRoom;
 
   const createRoom = useCallback(
     async (name: string, max: number = 10) => {
@@ -263,10 +367,36 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const leaveRoom = useCallback(async () => {
+    manualLeaveRef.current = true;
+    lastCodeRef.current = '';
     const r = roomRef.current;
     if (r) await r.disconnect();
     cleanup();
   }, [cleanup]);
+
+  leaveRef.current = leaveRoom;
+
+  const selectMic = useCallback(async (id: string) => {
+    const r = roomRef.current;
+    if (!r) return;
+    try {
+      await r.switchActiveDevice('audioinput', id);
+      setActiveMic(id);
+    } catch {
+      setError('Ye mic chalu nahi ho paya.');
+    }
+  }, []);
+
+  const selectOutput = useCallback(async (id: string) => {
+    const r = roomRef.current;
+    if (!r) return;
+    try {
+      await r.switchActiveDevice('audiooutput', id);
+      setActiveOutput(id);
+    } catch {
+      setError('Ye speaker chalu nahi ho paya.');
+    }
+  }, []);
 
   const endRoom = useCallback(async () => {
     if (!room) return;
@@ -350,6 +480,32 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     [room]
   );
 
+  // when the app comes back to the front: wake the audio again; keep device list fresh
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const r = roomRef.current;
+      if (r) {
+        r.startAudio().catch(() => {});
+        keepAliveRef.current?.play().catch(() => {});
+      }
+    };
+    const onDev = () => { if (roomRef.current) refreshDevices(); };
+    document.addEventListener('visibilitychange', onVisible);
+    try { navigator.mediaDevices?.addEventListener('devicechange', onDev); } catch { /* ignore */ }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      try { navigator.mediaDevices?.removeEventListener('devicechange', onDev); } catch { /* ignore */ }
+    };
+  }, [refreshDevices]);
+
+  const headsetLabel = (() => {
+    const outHit = outputs.find((d) => HEADSET_RE.test(d.label));
+    if (outHit) return outHit.label;
+    const cur = mics.find((d) => d.id === activeMic) || mics.find((d) => HEADSET_RE.test(d.label));
+    return cur && HEADSET_RE.test(cur.label) ? cur.label : '';
+  })();
+
   // leave cleanly when the tab is closed
   useEffect(() => {
     const onUnload = () => {
@@ -373,6 +529,14 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         unread,
         sendChat,
         markChatRead,
+        mics,
+        outputs,
+        activeMic,
+        activeOutput,
+        headsetLabel,
+        canSelectOutput,
+        selectMic,
+        selectOutput,
         setMaxParticipants,
         createRoom,
         joinRoom,
