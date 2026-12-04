@@ -104,7 +104,7 @@ export default function AuthPage() {
               ? 'Enter your account email and we will send you a link to set a new password'
               : isLogin
               ? 'Enter your credentials to enter the arena'
-              : 'Sign up and claim your ₹10 welcome bonus'}
+              : 'Sign up and claim your 10 Coins welcome bonus'}
           </p>
         </div>
 
@@ -233,7 +233,7 @@ export default function AuthPage() {
             disabled={loading || (!isLogin && !forgot && !agreed)}
             className="w-full py-3 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-sm uppercase tracking-wider rounded-xl shadow-lg shadow-[#FF4D00]/25 transition-all flex items-center justify-center gap-2 mt-4 disabled:opacity-50"
           >
-            {loading ? 'Processing...' : forgot ? 'SEND RESET LINK' : isLogin ? 'LOGIN NOW' : 'CREATE ACCOUNT & CLAIM ₹10 BONUS'}
+            {loading ? 'Processing...' : forgot ? 'SEND RESET LINK' : isLogin ? 'LOGIN NOW' : 'CREATE ACCOUNT & CLAIM 10 Coins BONUS'}
           </button>
         </form>
 
