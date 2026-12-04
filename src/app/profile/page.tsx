@@ -1,4 +1,5 @@
 "use client";
+import { Coin } from '@/components/Coin';
 import { ThemePicker } from '@/components/ThemePicker';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -145,7 +146,7 @@ export default function ProfilePage() {
 
   const copyReferral = () => {
     if (profile?.referral_code) {
-      navigator.clipboard.writeText(`Join ${cfg.brand_name || 'Fire Arena'} using my code: ${profile.referral_code} to get free ₹10 bonus cash! https://fire-arena-alpha.vercel.app/auth`);
+      navigator.clipboard.writeText(`Join ${cfg.brand_name || 'Fire Arena'} using my code: ${profile.referral_code} to get free 10 Coins bonus coins! https://fire-arena-alpha.vercel.app/auth`);
       setCopiedRef(true);
       setTimeout(() => setCopiedRef(false), 2000);
     }
@@ -239,8 +240,8 @@ export default function ProfilePage() {
         ))}
       </div>
       <div className="bg-[#151A23] border border-white/5 rounded-2xl px-4 py-3 flex items-center justify-between">
-        <span className="text-[11px] font-black uppercase text-slate-400">Winning Cash</span>
-        <span className="text-lg font-black text-[#FFB800]">₹{wallet?.winning_balance || 0}</span>
+        <span className="text-[11px] font-black uppercase text-slate-400">Winning Coins</span>
+        <span className="text-lg font-black text-[#FFB800]"><Coin />{wallet?.winning_balance || 0}</span>
       </div>
 
       {/* More (managed by admin) */}
@@ -250,7 +251,7 @@ export default function ProfilePage() {
           {pages.map((pg) => (
             <MenuRow key={pg.slug} href={`/p/${pg.slug}`} icon={PAGE_ICONS[pg.slug] || FileText} label={pg.title} />
           ))}
-          <MenuRow onClick={copyReferral} icon={copiedRef ? Check : Share2} label={copiedRef ? 'Referral Link Copied!' : 'Share & Earn ₹5'} />
+          <MenuRow onClick={copyReferral} icon={copiedRef ? Check : Share2} label={copiedRef ? 'Referral Link Copied!' : 'Share & Earn 5 Coins'} />
         </div>
       </div>
 
