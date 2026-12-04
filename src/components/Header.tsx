@@ -15,7 +15,7 @@ export function Header() {
       if (session?.user) {
         setUser(session.user);
         const [profRes, wallRes] = await Promise.all([
-          supabase.from('profiles').select('id, role, in_game_name, is_vip').eq('id', session.user.id).single(),
+          supabase.from('profiles').select('id, role, in_game_name, is_vip, vip_tier, vip_expires_at').eq('id', session.user.id).single(),
           supabase.from('wallets').select('deposit_balance, winning_balance, bonus_balance').eq('user_id', session.user.id).single(),
         ]);
         if (profRes.data) setProfile(profRes.data);
@@ -40,6 +40,8 @@ export function Header() {
     };
   }, []);
 
+  const vipOn = !!profile?.is_vip && !!profile?.vip_expires_at && new Date(profile.vip_expires_at).getTime() > Date.now();
+  const vipPro = vipOn && profile?.vip_tier === 'pro';
   const isAdmin = profile?.role === 'admin' || profile?.role === 'moderator';
 
   return (
@@ -85,8 +87,12 @@ export function Header() {
               <span className="text-[10px] font-black text-white bg-[#FF4D00] rounded-full w-4 h-4 flex items-center justify-center ml-0.5">+</span>
             </Link>
 
-            <Link href="/profile" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#151A23] border border-white/5 flex items-center justify-center text-slate-300 hover:text-white">
+            <Link
+              href="/profile"
+              className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#151A23] border flex items-center justify-center hover:text-white ${vipOn ? (vipPro ? 'border-fuchsia-400 text-fuchsia-300 shadow-md shadow-fuchsia-500/40' : 'border-[#FFB800] text-[#FFB800] shadow-md shadow-[#FFB800]/40') : 'border-white/5 text-slate-300'}`}
+            >
               <User size={15} />
+              {vipOn && <span className="absolute -top-2 -right-1 text-[11px] leading-none">👑</span>}
             </Link>
           </>
         ) : (
