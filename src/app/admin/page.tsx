@@ -1,4 +1,5 @@
 "use client";
+import { AdminNotifications } from '@/components/AdminNotifications';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
@@ -16,7 +17,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [notAdmin, setNotAdmin] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content'>('withdrawals');
+  const [activeTab, setActiveTab] = useState<'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify'>('withdrawals');
 
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
@@ -649,7 +650,21 @@ export default function AdminPage() {
         loadAdminData();
         return;
       }
-      alert('🚀 Match is LIVE!');
+      let notified = '';
+      try {
+        const tt: any = tournaments.find((x: any) => x.id === tourneyId);
+        const { data: nd } = await supabase.functions.invoke('send-push', {
+          body: {
+            mode: 'tournament',
+            tournament_id: tourneyId,
+            title: `Room ID is ready${tt?.title ? ` - ${tt.title}` : ''}`,
+            body: 'Your match is LIVE. Open My Matches to see the Room ID and Password.',
+            url: '/my-matches',
+          },
+        });
+        if (nd && (nd as any).users !== undefined) notified = ` Notification sent to ${(nd as any).users} players.`;
+      } catch {}
+      alert('🚀 Match is LIVE!' + notified);
       loadAdminData();
     } catch (err: any) {
       alert(err.message || 'Failed to go live');
@@ -820,6 +835,7 @@ export default function AdminPage() {
           { id: 'settings', label: '⚙️ App Settings (UPI/QR)' },
           { id: 'bans', label: '🚫 UID Blacklist' },
           { id: 'content', label: '📄 Pages & Footer' },
+          { id: 'notify', label: '🔔 Notifications' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -1342,6 +1358,8 @@ export default function AdminPage() {
         </div>
       )}
 
+      {activeTab === 'notify' && <AdminNotifications />}
+
       {activeTab === 'content' && (
         <div className="max-w-2xl">
           <AdminContentManager />
@@ -1381,7 +1399,7 @@ export default function AdminPage() {
 
       {/* MODAL: DECLARE RESULTS & DISTRIBUTE PRIZES */}
       {showDeclareModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 max-w-2xl w-full space-y-4 my-8 shadow-2xl">
             <div className="flex justify-between items-center border-b border-white/10 pb-3">
               <div>
