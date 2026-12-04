@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
+import { getMe, clearMe } from '@/lib/userData';
 import { Flame, ShieldAlert, Wallet, LogIn, User } from 'lucide-react';
 
 export function Header() {
@@ -10,21 +11,15 @@ export function Header() {
   const [totalBalance, setTotalBalance] = useState<number>(0);
 
   useEffect(() => {
-    async function loadUser() {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        setUser(session.user);
-        const [profRes, wallRes] = await Promise.all([
-          supabase.from('profiles').select('id, role, in_game_name, is_vip, vip_tier, vip_expires_at').eq('id', session.user.id).single(),
-          supabase.from('wallets').select('deposit_balance, winning_balance, bonus_balance').eq('user_id', session.user.id).single(),
-        ]);
-        if (profRes.data) setProfile(profRes.data);
-        const wall: any = wallRes.data;
-        if (wall) {
-          const tot = (Number(wall.deposit_balance) || 0) + (Number(wall.winning_balance) || 0) + (Number(wall.bonus_balance) || 0);
-          setTotalBalance(tot);
-        }
-      }
+    let alive = true;
+    async function loadUser(force = false) {
+      const me = await getMe(force);
+      if (!alive) return;
+      if (!me) { setUser(null); setProfile(null); setTotalBalance(0); return; }
+      setUser({ id: me.userId });
+      if (me.profile) setProfile(me.profile);
+      const w: any = me.wallet;
+      if (w) setTotalBalance((Number(w.deposit_balance) || 0) + (Number(w.winning_balance) || 0) + (Number(w.bonus_balance) || 0));
     }
     loadUser();
 
@@ -33,10 +28,17 @@ export function Header() {
         window.location.href = '/auth/reset';
         return;
       }
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') loadUser();
+      if (event === 'SIGNED_OUT') { clearMe(); loadUser(true); }
+      else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') loadUser(event === 'USER_UPDATED');
     });
+    const onRefresh = () => loadUser(true);
+    window.addEventListener('fa-theme-change', onRefresh);
+    window.addEventListener('fa-wallet-change', onRefresh);
     return () => {
+      alive = false;
       authListener.subscription.unsubscribe();
+      window.removeEventListener('fa-theme-change', onRefresh);
+      window.removeEventListener('fa-wallet-change', onRefresh);
     };
   }, []);
 
