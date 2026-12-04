@@ -1,4 +1,5 @@
 "use client";
+import { Coin } from '@/components/Coin';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -134,7 +135,7 @@ export default function HomePage() {
         </span>
         <div className="overflow-hidden whitespace-nowrap w-full">
           <div className="inline-block animate-marquee text-xs font-bold text-slate-300">
-            {tickerText || '🏆 Welcome to Fire Arena Esports! Play Daily Tournaments & Win Real Cash! Instant UPI Withdrawals.'}
+            {tickerText || '🏆 Welcome to Fire Arena Esports! Play Daily Tournaments & Win Coins! Fast UPI Withdrawals.'}
           </div>
         </div>
       </div>
@@ -149,7 +150,7 @@ export default function HomePage() {
             GRAND BERMUDA SQUAD MEGA CUP
           </h1>
           <p className="text-xs text-slate-400">
-            Prize Pool ₹10,000 • Free Entry for VIP Members • Automatic Room ID Distribution
+            Prize Pool 10,000 Coins • Free Entry for VIP Members • Automatic Room ID Distribution
           </p>
           <div className="pt-2">
             <Link
@@ -212,7 +213,7 @@ export default function HomePage() {
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] text-slate-400 uppercase block font-bold">Prize Pool</span>
-                    <span className="text-lg font-black text-[#FFB800]">₹{t.prize_pool}</span>
+                    <span className="text-lg font-black text-[#FFB800]"><Coin />{t.prize_pool}</span>
                   </div>
                 </div>
 
@@ -221,12 +222,12 @@ export default function HomePage() {
                   <div>
                     <span className="text-[9px] text-slate-400 uppercase block font-bold">Entry</span>
                     <span className="text-xs font-black text-white">
-                      {Number(t.entry_fee) === 0 ? 'FREE' : `₹${t.entry_fee}`}
+                      {Number(t.entry_fee) === 0 ? 'FREE' : `${t.entry_fee} Coins`}
                     </span>
                   </div>
                   <div>
                     <span className="text-[9px] text-slate-400 uppercase block font-bold">Per Kill</span>
-                    <span className="text-xs font-black text-[#00E676]">₹{t.per_kill_reward}</span>
+                    <span className="text-xs font-black text-[#00E676]"><Coin />{t.per_kill_reward}</span>
                   </div>
                   <div>
                     <span className="text-[9px] text-slate-400 uppercase block font-bold">Type</span>
@@ -269,7 +270,7 @@ export default function HomePage() {
                     {(winners[t.id] || []).slice(0, 5).map((w: any, i: number) => (
                       <div key={i} className="flex justify-between text-xs text-slate-300">
                         <span>#{w.placement_rank || '-'} {w.name}</span>
-                        <span className="font-black text-[#00E676]">₹{w.winning_cash_earned}</span>
+                        <span className="font-black text-[#00E676]"><Coin />{w.winning_cash_earned}</span>
                       </div>
                     ))}
                   </div>
