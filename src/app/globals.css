@@ -23,3 +23,69 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #FF4D00;
 }
+
+/* ===== VIP themes (auto-generated overrides) ===== */
+html[data-theme="gold"] body{background-color:rgb(17 13 3);}
+html[data-theme="gold"] ::-webkit-scrollbar-track{background:rgb(17 13 3);}
+html[data-theme="gold"] ::-webkit-scrollbar-thumb:hover{background:rgb(255 184 0);}
+html[data-theme="gold"] .accent-\[\#FF4D00\]{accent-color:rgb(255 184 0 / 1)}
+html[data-theme="gold"] .bg-\[\#0B0E14\]{background-color:rgb(17 13 3 / 1)}
+html[data-theme="gold"] .bg-\[\#0B0E14\]\/80{background-color:rgb(17 13 3 / 0.8)}
+html[data-theme="gold"] .bg-\[\#151A23\]{background-color:rgb(32 25 8 / 1)}
+html[data-theme="gold"] .bg-\[\#151A23\]\/50{background-color:rgb(32 25 8 / 0.5)}
+html[data-theme="gold"] .bg-\[\#151A23\]\/60{background-color:rgb(32 25 8 / 0.6)}
+html[data-theme="gold"] .bg-\[\#FF4D00\]{background-color:rgb(255 184 0 / 1)}
+html[data-theme="gold"] .bg-\[\#FF4D00\]\/10{background-color:rgb(255 184 0 / 0.1)}
+html[data-theme="gold"] .border-\[\#0B0E14\]{border-color:rgb(17 13 3 / 1)}
+html[data-theme="gold"] .border-\[\#FF4D00\]{border-color:rgb(255 184 0 / 1)}
+html[data-theme="gold"] .border-\[\#FF4D00\]\/20{border-color:rgb(255 184 0 / 0.2)}
+html[data-theme="gold"] .border-\[\#FF4D00\]\/30{border-color:rgb(255 184 0 / 0.3)}
+html[data-theme="gold"] .border-\[\#FF4D00\]\/40{border-color:rgb(255 184 0 / 0.4)}
+html[data-theme="gold"] .border-\[\#FF4D00\]\/70{border-color:rgb(255 184 0 / 0.7)}
+html[data-theme="gold"] .focus\:border-\[\#FF4D00\]:focus{border-color:rgb(255 184 0 / 1)}
+html[data-theme="gold"] .from-\[\#151A23\]{--tw-gradient-from:rgb(32 25 8 / 1);--tw-gradient-to:rgb(32 25 8 / 0);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}
+html[data-theme="gold"] .from-\[\#FF4D00\]{--tw-gradient-from:rgb(255 184 0 / 1);--tw-gradient-to:rgb(255 184 0 / 0);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}
+html[data-theme="gold"] .hover\:bg-\[\#FF5500\]:hover{background-color:rgb(255 204 51 / 1)}
+html[data-theme="gold"] .hover\:border-\[\#FF4D00\]\/40:hover{border-color:rgb(255 184 0 / 0.4)}
+html[data-theme="gold"] .hover\:text-\[\#FF4D00\]:hover{color:rgb(255 184 0 / 1)}
+html[data-theme="gold"] .selection\:bg-\[\#FF4D00\]::selection,html[data-theme="gold"] .selection\:bg-\[\#FF4D00\] *::selection{background-color:rgb(255 184 0 / 1)}
+html[data-theme="gold"] .shadow-\[\#FF4D00\]\/20{--tw-shadow-color:rgb(255 184 0 / 0.2);--tw-shadow:var(--tw-shadow-colored)}
+html[data-theme="gold"] .shadow-\[\#FF4D00\]\/25{--tw-shadow-color:rgb(255 184 0 / 0.25);--tw-shadow:var(--tw-shadow-colored)}
+html[data-theme="gold"] .shadow-\[\#FF4D00\]\/30{--tw-shadow-color:rgb(255 184 0 / 0.3);--tw-shadow:var(--tw-shadow-colored)}
+html[data-theme="gold"] .text-\[\#FF4D00\]{color:rgb(255 184 0 / 1)}
+html[data-theme="gold"] .to-\[\#0B0E14\]{--tw-gradient-to:rgb(17 13 3 / 1)}
+html[data-theme="gold"] .to-\[\#151A23\]{--tw-gradient-to:rgb(32 25 8 / 1)}
+html[data-theme="gold"] .to-\[\#FF7700\]{--tw-gradient-to:rgb(255 138 0 / 1)}
+html[data-theme="gold"] .via-\[\#151A23\]{--tw-gradient-to:rgb(32 25 8 / 0);--tw-gradient-stops:var(--tw-gradient-from),rgb(32 25 8 / 1),var(--tw-gradient-to)}
+html[data-theme="pro"] body{background-color:rgb(10 6 24);}
+html[data-theme="pro"] ::-webkit-scrollbar-track{background:rgb(10 6 24);}
+html[data-theme="pro"] ::-webkit-scrollbar-thumb:hover{background:rgb(217 70 239);}
+html[data-theme="pro"] .accent-\[\#FF4D00\]{accent-color:rgb(217 70 239 / 1)}
+html[data-theme="pro"] .bg-\[\#0B0E14\]{background-color:rgb(10 6 24 / 1)}
+html[data-theme="pro"] .bg-\[\#0B0E14\]\/80{background-color:rgb(10 6 24 / 0.8)}
+html[data-theme="pro"] .bg-\[\#151A23\]{background-color:rgb(24 12 46 / 1)}
+html[data-theme="pro"] .bg-\[\#151A23\]\/50{background-color:rgb(24 12 46 / 0.5)}
+html[data-theme="pro"] .bg-\[\#151A23\]\/60{background-color:rgb(24 12 46 / 0.6)}
+html[data-theme="pro"] .bg-\[\#FF4D00\]{background-color:rgb(217 70 239 / 1)}
+html[data-theme="pro"] .bg-\[\#FF4D00\]\/10{background-color:rgb(217 70 239 / 0.1)}
+html[data-theme="pro"] .border-\[\#0B0E14\]{border-color:rgb(10 6 24 / 1)}
+html[data-theme="pro"] .border-\[\#FF4D00\]{border-color:rgb(217 70 239 / 1)}
+html[data-theme="pro"] .border-\[\#FF4D00\]\/20{border-color:rgb(217 70 239 / 0.2)}
+html[data-theme="pro"] .border-\[\#FF4D00\]\/30{border-color:rgb(217 70 239 / 0.3)}
+html[data-theme="pro"] .border-\[\#FF4D00\]\/40{border-color:rgb(217 70 239 / 0.4)}
+html[data-theme="pro"] .border-\[\#FF4D00\]\/70{border-color:rgb(217 70 239 / 0.7)}
+html[data-theme="pro"] .focus\:border-\[\#FF4D00\]:focus{border-color:rgb(217 70 239 / 1)}
+html[data-theme="pro"] .from-\[\#151A23\]{--tw-gradient-from:rgb(24 12 46 / 1);--tw-gradient-to:rgb(24 12 46 / 0);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}
+html[data-theme="pro"] .from-\[\#FF4D00\]{--tw-gradient-from:rgb(217 70 239 / 1);--tw-gradient-to:rgb(217 70 239 / 0);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}
+html[data-theme="pro"] .hover\:bg-\[\#FF5500\]:hover{background-color:rgb(232 121 249 / 1)}
+html[data-theme="pro"] .hover\:border-\[\#FF4D00\]\/40:hover{border-color:rgb(217 70 239 / 0.4)}
+html[data-theme="pro"] .hover\:text-\[\#FF4D00\]:hover{color:rgb(217 70 239 / 1)}
+html[data-theme="pro"] .selection\:bg-\[\#FF4D00\]::selection,html[data-theme="pro"] .selection\:bg-\[\#FF4D00\] *::selection{background-color:rgb(217 70 239 / 1)}
+html[data-theme="pro"] .shadow-\[\#FF4D00\]\/20{--tw-shadow-color:rgb(217 70 239 / 0.2);--tw-shadow:var(--tw-shadow-colored)}
+html[data-theme="pro"] .shadow-\[\#FF4D00\]\/25{--tw-shadow-color:rgb(217 70 239 / 0.25);--tw-shadow:var(--tw-shadow-colored)}
+html[data-theme="pro"] .shadow-\[\#FF4D00\]\/30{--tw-shadow-color:rgb(217 70 239 / 0.3);--tw-shadow:var(--tw-shadow-colored)}
+html[data-theme="pro"] .text-\[\#FF4D00\]{color:rgb(217 70 239 / 1)}
+html[data-theme="pro"] .to-\[\#0B0E14\]{--tw-gradient-to:rgb(10 6 24 / 1)}
+html[data-theme="pro"] .to-\[\#151A23\]{--tw-gradient-to:rgb(24 12 46 / 1)}
+html[data-theme="pro"] .to-\[\#FF7700\]{--tw-gradient-to:rgb(124 58 237 / 1)}
+html[data-theme="pro"] .via-\[\#151A23\]{--tw-gradient-to:rgb(24 12 46 / 0);--tw-gradient-stops:var(--tw-gradient-from),rgb(24 12 46 / 1),var(--tw-gradient-to)}
