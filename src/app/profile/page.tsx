@@ -51,6 +51,7 @@ export default function ProfilePage() {
   const [wallet, setWallet] = useState<any>(null);
   const [pages, setPages] = useState<any[]>([]);
   const [cfg, setCfg] = useState<{ [k: string]: string }>({});
+  const [groupUrl, setGroupUrl] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -72,11 +73,12 @@ export default function ProfilePage() {
       }
       setUserEmail(session.user?.email || '');
 
-      const [profRes, wallRes, pagesRes, cfgRes] = await Promise.all([
+      const [profRes, wallRes, pagesRes, cfgRes, platRes] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle(),
         supabase.from('wallets').select('*').eq('user_id', session.user.id).maybeSingle(),
         supabase.from('site_pages').select('slug,title,sort_order').eq('is_active', true).order('sort_order', { ascending: true }),
         supabase.from('site_settings').select('key,value'),
+        supabase.from('platform_settings').select('whatsapp_group_url').limit(1).maybeSingle(),
       ]);
 
       let prof = profRes.data;
@@ -92,6 +94,7 @@ export default function ProfilePage() {
       const map: { [k: string]: string } = {};
       (cfgRes.data || []).forEach((r: any) => { map[r.key] = r.value; });
       setCfg(map);
+      setGroupUrl((platRes as any)?.data?.whatsapp_group_url || '');
       setLoading(false);
     }
     loadProfile();
@@ -113,10 +116,10 @@ export default function ProfilePage() {
     const uid = ffUid.trim();
     const upi = upiId.trim();
     const about = bio.trim().slice(0, 120);
-    if (!name) return setFormError('In-game name likho.');
-    if (!/^\d{6,15}$/.test(uid)) return setFormError('Free Fire UID sirf number (6 se 15 digit) hona chahiye.');
-    if (upi && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(upi)) return setFormError('UPI ID sahi likho (jaise name@ybl).');
-    if (!profile?.id) return setFormError('Profile load nahi hui, page refresh karo.');
+    if (!name) return setFormError('Please enter your in-game name.');
+    if (!/^\d{6,15}$/.test(uid)) return setFormError('Free Fire UID must be numbers only (6 to 15 digits).');
+    if (upi && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(upi)) return setFormError('Enter a valid UPI ID (e.g. name@ybl).');
+    if (!profile?.id) return setFormError('Profile could not be loaded. Please refresh the page.');
     setSaving(true);
     try {
       const { error } = await supabase
@@ -127,8 +130,8 @@ export default function ProfilePage() {
       setProfile((prev: any) => ({ ...prev, in_game_name: name, free_fire_uid: uid, upi_id: upi || null, avatar_url: avatarUrl, bio: about || null }));
       setEditOpen(false);
     } catch (err: any) {
-      const m = String(err?.message || 'Save nahi hua');
-      setFormError(m.includes('blacklist') || m.includes('banned') ? 'Ye UID allowed nahi hai.' : m.includes('duplicate') || m.includes('unique') ? 'Ye UID pehle se kisi aur account me hai.' : m);
+      const m = String(err?.message || 'Could not save. Please try again.');
+      setFormError(m.includes('blacklist') || m.includes('banned') ? 'This UID is not allowed.' : m.includes('duplicate') || m.includes('unique') ? 'This UID is already used by another account.' : m);
     } finally {
       setSaving(false);
     }
@@ -151,7 +154,7 @@ export default function ProfilePage() {
 
   const brand = cfg.brand_name || 'Fire Arena';
   const socials = [
-    { url: cfg.whatsapp_url, icon: MessageCircle, label: 'WhatsApp' },
+    { url: cfg.whatsapp_url || groupUrl || 'https://chat.whatsapp.com/G4Y7s196JgI19Y2b9h15jX', icon: MessageCircle, label: 'WhatsApp' },
     { url: cfg.discord_url, icon: Hash, label: 'Discord' },
     { url: cfg.youtube_url, icon: Youtube, label: 'YouTube' },
     { url: cfg.instagram_url, icon: Instagram, label: 'Instagram' },
@@ -228,29 +231,16 @@ export default function ProfilePage() {
         <span className="text-lg font-black text-[#FFB800]">₹{wallet?.winning_balance || 0}</span>
       </div>
 
-      {/* Account */}
+      {/* More (managed by admin) */}
       <div>
-        <h2 className="text-xs font-black uppercase tracking-widest text-slate-500 mb-2 px-1">Account</h2>
+        <h2 className="text-xs font-black uppercase tracking-widest text-slate-500 mb-2 px-1">More</h2>
         <div className="bg-[#151A23] border border-white/5 rounded-3xl overflow-hidden divide-y divide-white/5">
-          <MenuRow href="/my-matches" icon={Trophy} label="My Matches" />
-          <MenuRow href="/challenges" icon={Swords} label="Challenges" />
-          <MenuRow href="/voice" icon={Headphones} label="Voice Room" />
-          <MenuRow href="/wallet" icon={Wallet} label="Wallet" />
-          <MenuRow onClick={copyReferral} icon={copiedRef ? Check : Share2} label={copiedRef ? 'Referral Link Copied!' : 'Share Referral & Earn ₹5'} />
+          {pages.map((pg) => (
+            <MenuRow key={pg.slug} href={`/p/${pg.slug}`} icon={PAGE_ICONS[pg.slug] || FileText} label={pg.title} />
+          ))}
+          <MenuRow onClick={copyReferral} icon={copiedRef ? Check : Share2} label={copiedRef ? 'Referral Link Copied!' : 'Share & Earn ₹5'} />
         </div>
       </div>
-
-      {/* More (managed by admin) */}
-      {pages.length > 0 && (
-        <div>
-          <h2 className="text-xs font-black uppercase tracking-widest text-slate-500 mb-2 px-1">More</h2>
-          <div className="bg-[#151A23] border border-white/5 rounded-3xl overflow-hidden divide-y divide-white/5">
-            {pages.map((pg) => (
-              <MenuRow key={pg.slug} href={`/p/${pg.slug}`} icon={PAGE_ICONS[pg.slug] || FileText} label={pg.title} />
-            ))}
-          </div>
-        </div>
-      )}
 
       <button
         onClick={handleLogout}
@@ -278,16 +268,6 @@ export default function ProfilePage() {
           </div>
         )}
 
-        <div>
-          <h3 className="text-xs font-black uppercase tracking-widest text-white mb-2">Quick Links</h3>
-          <div className="space-y-2 text-sm text-slate-400">
-            <Link href="/" className="block">Home</Link>
-            <Link href="/challenges" className="block">Tournaments</Link>
-            <Link href="/my-matches" className="block">My Matches</Link>
-            <Link href="/wallet" className="block">Wallet</Link>
-          </div>
-        </div>
-
         {pages.length > 0 && (
           <div>
             <h3 className="text-xs font-black uppercase tracking-widest text-white mb-2">Need Help?</h3>
@@ -310,7 +290,10 @@ export default function ProfilePage() {
           </div>
         )}
 
-        <p className="text-[11px] text-slate-500 pb-2">© {new Date().getFullYear()} {brand}. {cfg.footer_text}</p>
+        <div className="pb-2 space-y-1">
+          <p className="text-[11px] text-slate-500">© {new Date().getFullYear()} {brand}. {cfg.footer_text}</p>
+          <p className="text-[11px] text-slate-400 font-bold">Developed by Mohit Pandey</p>
+        </div>
       </div>
 
       {/* Edit modal */}
@@ -356,7 +339,7 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="text-[10px] text-slate-400 uppercase font-bold block mb-1">Bio (chhota intro)</label>
+              <label className="text-[10px] text-slate-400 uppercase font-bold block mb-1">Bio (short intro)</label>
               <input type="text" value={bio} onChange={(e) => setBio(e.target.value.slice(0, 120))} placeholder="Hey there! I'm a passionate gamer."
                 className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#FF4D00]" />
             </div>
@@ -375,9 +358,9 @@ export default function ProfilePage() {
               disabled={saving}
               className="w-full py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FF4D00]/25 disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'SAVE KARO'}
+              {saving ? 'Saving...' : 'SAVE CHANGES'}
             </button>
-            <p className="text-[10px] text-slate-500 text-center">Ye sab aap kabhi bhi dubara edit kar sakte ho.</p>
+            <p className="text-[10px] text-slate-500 text-center">You can edit all of this anytime.</p>
           </div>
         </div>
       )}
