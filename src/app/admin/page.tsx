@@ -8,13 +8,15 @@ import {
   Search, Copy, ExternalLink, Settings, Edit2, Trash2, ArrowDownCircle, ArrowUpCircle, Clock, Upload, Ban
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import AdminContentManager from '@/components/AdminContentManager';
 
 export default function AdminPage() {
   const router = useRouter();
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [notAdmin, setNotAdmin] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans'>('withdrawals');
+  const [activeTab, setActiveTab] = useState<'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content'>('withdrawals');
 
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
@@ -80,13 +82,14 @@ export default function AdminPage() {
         .from('profiles')
         .select('role')
         .eq('id', session.user.id)
-        .single();
+        .maybeSingle();
 
       if (prof?.role === 'admin') {
         setIsAdmin(true);
         loadAdminData();
       } else {
-        router.push('/');
+        setNotAdmin(true);
+        setLoading(false);
       }
     }
     checkRole();
@@ -731,6 +734,18 @@ export default function AdminPage() {
     );
   });
 
+  if (notAdmin) {
+    return (
+      <div className="max-w-sm mx-auto bg-[#151A23] border border-white/10 rounded-3xl p-6 text-center space-y-3 mt-8">
+        <ShieldAlert className="mx-auto text-[#FF4D00]" />
+        <p className="text-sm text-slate-300">Ye account admin nahi hai. Admin account se login karo.</p>
+        <button onClick={() => { window.location.href = '/'; }} className="px-5 py-2.5 bg-[#FF4D00] text-black font-black text-xs uppercase rounded-xl">
+          Home par jao
+        </button>
+      </div>
+    );
+  }
+
   if (loading) return <div className="text-center py-12 text-slate-400">Loading Admin Center...</div>;
   if (!isAdmin) return null;
 
@@ -804,6 +819,7 @@ export default function AdminPage() {
           { id: 'players', label: `👥 Players & Coins (${filteredPlayers.length})` },
           { id: 'settings', label: '⚙️ App Settings (UPI/QR)' },
           { id: 'bans', label: '🚫 UID Blacklist' },
+          { id: 'content', label: '📄 Pages & Footer' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -1323,6 +1339,12 @@ export default function AdminPage() {
               {savingSettings ? 'Saving...' : 'SAVE APP SETTINGS'}
             </button>
           </div>
+        </div>
+      )}
+
+      {activeTab === 'content' && (
+        <div className="max-w-2xl">
+          <AdminContentManager />
         </div>
       )}
 
