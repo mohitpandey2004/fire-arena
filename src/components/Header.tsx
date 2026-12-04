@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import { getMe, clearMe } from '@/lib/userData';
+import { NotificationBell } from '@/components/NotificationBell';
 import { Flame, ShieldAlert, Wallet, LogIn, User } from 'lucide-react';
 
 export function Header() {
@@ -79,7 +80,7 @@ export function Header() {
                 className="px-2.5 py-1.5 bg-red-500/20 hover:bg-red-500/30 border border-red-500/50 text-red-400 rounded-full text-xs font-black flex items-center gap-1 shadow-sm transition-all"
               >
                 <ShieldAlert size={14} className="text-red-400" />
-                <span>Admin</span>
+                <span className="hidden sm:inline">Admin</span>
               </Link>
             )}
 
@@ -88,6 +89,8 @@ export function Header() {
               <span className="text-xs font-black text-[#FFB800]">₹{totalBalance.toFixed(0)}</span>
               <span className="text-[10px] font-black text-white bg-[#FF4D00] rounded-full w-4 h-4 flex items-center justify-center ml-0.5">+</span>
             </Link>
+
+            <NotificationBell />
 
             <Link
               href="/profile"
