@@ -29,6 +29,10 @@ export function Header() {
     loadUser();
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY' && !window.location.pathname.startsWith('/auth/reset')) {
+        window.location.href = '/auth/reset';
+        return;
+      }
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') loadUser();
     });
     return () => {
