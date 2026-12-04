@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
+import { getMe } from '@/lib/userData';
 import { useRouter } from 'next/navigation';
 import {
   Wallet, ArrowDownCircle, ArrowUpCircle, ShieldCheck, Copy,
@@ -25,7 +26,7 @@ export default function WalletPage() {
   const [adminUpi, setAdminUpi] = useState('8102584930@pthdfc');
   const [customQrUrl, setCustomQrUrl] = useState<string | null>(null);
 
-  const loadWalletData = async () => {
+  const loadWalletData = async (force = false) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
@@ -33,13 +34,13 @@ export default function WalletPage() {
         return;
       }
 
-      // Fetch dynamic settings (Admin UPI & QR) from Supabase
-      const { data: settings } = await supabase
-        .from('platform_settings')
-        .select('*')
-        .limit(1)
-        .maybeSingle();
+      const [settingsRes, me, txRes] = await Promise.all([
+        supabase.from('platform_settings').select('*').limit(1).maybeSingle(),
+        getMe(force),
+        supabase.from('transactions').select('*').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(15),
+      ]);
 
+      const settings: any = settingsRes.data;
       if (settings) {
         const fetchedUpi = settings.admin_upi || settings.upi_id;
         if (fetchedUpi && fetchedUpi.trim()) {
@@ -50,20 +51,9 @@ export default function WalletPage() {
           setCustomQrUrl(fetchedQr.trim());
         }
       }
-
-      const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-      if (prof) setProfile(prof);
-
-      const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
-      if (wall) setWallet(wall);
-
-      const { data: txs } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('created_at', { ascending: false })
-        .limit(15);
-      if (txs) setTransactions(txs);
+      if (me?.profile) setProfile(me.profile);
+      if (me?.wallet) setWallet(me.wallet);
+      if (txRes.data) setTransactions(txRes.data);
     } catch (err) {
       console.error('Wallet load error:', err);
     } finally {
@@ -113,7 +103,8 @@ export default function WalletPage() {
       alert('Deposit submitted successfully! Admin will verify and credit your Deposit Cash within 5 minutes.');
       setUtrNumber('');
       setActiveTab('balances');
-      loadWalletData();
+      loadWalletData(true);
+      window.dispatchEvent(new Event('fa-wallet-change'));
     } catch (err: any) {
       alert(err.message || 'Deposit submission failed');
     } finally {
@@ -177,7 +168,8 @@ export default function WalletPage() {
 
       alert(`Withdrawal request of ₹${withdrawNum} submitted! Payout will be sent to your UPI ID: ${profile.upi_id}.`);
       setActiveTab('balances');
-      loadWalletData();
+      loadWalletData(true);
+      window.dispatchEvent(new Event('fa-wallet-change'));
     } catch (err: any) {
       alert(err.message || 'Withdrawal failed');
     } finally {
@@ -197,7 +189,7 @@ export default function WalletPage() {
   }
 
   const totalBalance = (Number(wallet?.deposit_balance) || 0) + (Number(wallet?.winning_balance) || 0) + (Number(wallet?.bonus_balance) || 0);
-  const upiPayUrl = `upi://pay?pa=${adminUpi}&pn=Mohit%20Pandey&am=${amount}&cu=INR`;
+  const upiPayUrl = `upi://pay?pa=${adminUpi}&pn=Mohit%20Pandey&am=${Number(amount || 0).toFixed(2)}&cu=INR`;
   const generatedQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(upiPayUrl)}`;
   const finalQrUrl = customQrUrl || generatedQrCodeUrl;
 
@@ -330,6 +322,9 @@ export default function WalletPage() {
               >
                 <ExternalLink size={14} /> Open UPI App to Pay ₹{amount}
               </a>
+              <p className="text-[10px] text-slate-500 mt-2 leading-relaxed">
+                Button se payment fail ho to: UPI ID niche se Copy karo, apne UPI app me jaake ₹{amount} manually bhejo, phir UTR daalo. Ya QR ka screenshot lekar app me "Scan from gallery" use karo.
+              </p>
             </div>
 
             {/* Copyable Dynamic UPI ID */}
