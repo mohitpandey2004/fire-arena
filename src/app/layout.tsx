@@ -5,6 +5,7 @@ import { BottomNav } from '@/components/BottomNav';
 import { InstallPwaPrompt } from '@/components/InstallPwaPrompt';
 import { VoiceProvider } from '@/components/VoiceProvider';
 import { VoiceMiniBar } from '@/components/VoiceMiniBar';
+import { ThemeApplier } from '@/components/ThemeApplier';
 
 export const metadata: Metadata = {
   title: 'FIRE ARENA - Free Fire Esports Tournaments & PvP',
@@ -20,9 +21,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{var t=JSON.parse(localStorage.getItem('fa_theme')||'null');if(t&&t.theme&&t.until>Date.now())document.documentElement.setAttribute('data-theme',t.theme)}catch(e){}",
+          }}
+        />
+      </head>
       <body className="bg-[#0B0E14] text-white min-h-screen pb-20 lg:pb-8 selection:bg-[#FF4D00] selection:text-black">
         <VoiceProvider>
+          <ThemeApplier />
           <Header />
           <main className="max-w-7xl mx-auto px-4 lg:px-8 py-4">
             {children}
