@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Mic, MicOff, PhoneOff, Copy, Check, Share2, Crown, UserX, VolumeX, Headphones, Plus, LogIn, Send, MessageCircle, Users } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Copy, Check, Share2, Crown, UserX, VolumeX, Headphones, Plus, LogIn, Send, MessageCircle, Users, Bluetooth, Smartphone } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useVoice } from '@/components/VoiceProvider';
 
@@ -101,6 +101,40 @@ export default function VoicePage() {
           </div>
         )}
 
+        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-4 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-black uppercase text-slate-400">
+            {v.headsetLabel ? <Bluetooth size={14} className="text-[#00E676]" /> : <Smartphone size={14} />} Audio device
+          </div>
+          <div className={`text-xs font-bold ${v.headsetLabel ? 'text-[#00E676]' : 'text-slate-300'}`}>
+            {v.headsetLabel ? `🎧 Connected: ${v.headsetLabel}` : '📱 Phone ka speaker aur mic'}
+          </div>
+          {v.mics.length > 1 && (
+            <label className="block text-[10px] text-slate-400 uppercase font-bold">
+              Mic
+              <select
+                value={v.activeMic}
+                onChange={(e) => v.selectMic(e.target.value)}
+                className="mt-1 w-full bg-[#0B0E14] border border-white/10 rounded-xl px-2 py-2 text-xs text-white normal-case"
+              >
+                {v.mics.map((d) => (<option key={d.id} value={d.id}>{d.label}</option>))}
+              </select>
+            </label>
+          )}
+          {v.canSelectOutput && v.outputs.length > 1 && (
+            <label className="block text-[10px] text-slate-400 uppercase font-bold">
+              Speaker
+              <select
+                value={v.activeOutput}
+                onChange={(e) => v.selectOutput(e.target.value)}
+                className="mt-1 w-full bg-[#0B0E14] border border-white/10 rounded-xl px-2 py-2 text-xs text-white normal-case"
+              >
+                {v.outputs.map((d) => (<option key={d.id} value={d.id}>{d.label}</option>))}
+              </select>
+            </label>
+          )}
+          <p className="text-[10px] text-slate-500">Echo se bachne ke liye earphone/bluetooth lagao. Noise cancel aur echo cancel on hain.</p>
+        </div>
+
         {(v.error || v.notice) && (
           <div
             onClick={v.clearMessages}
@@ -193,20 +227,10 @@ export default function VoicePage() {
           >
             {v.micOn ? <Mic size={26} /> : <MicOff size={26} />}
           </button>
-          <button onClick={v.isHost ? v.endRoom : v.leaveRoom} className="w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg" aria-label="Leave">
+          <button onClick={() => { if (!v.isHost) v.leaveRoom(); else if (confirm('Room band karke sabko hata dena hai? Room ka sara data delete ho jayega.')) v.endRoom(); }} className="w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg" aria-label="Leave">
             <PhoneOff size={26} />
           </button>
         </div>
-        {v.isHost && (
-          <button
-            onClick={() => {
-              if (confirm('Room sabke liye band kar dena hai?')) v.endRoom();
-            }}
-            className="w-full py-2.5 text-xs font-black uppercase text-red-400 border border-red-500/30 rounded-xl"
-          >
-            Room sabke liye band karo
-          </button>
-        )}
         <p className="text-[10px] text-slate-500 text-center">
           Dusre page par jaane ya app minimize karne par bhi awaaz chalu rahegi (phone ke hisaab se). Mic ki permission Allow rakhna.
         </p>
