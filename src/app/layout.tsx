@@ -10,7 +10,7 @@ import { PushPrompt } from '@/components/PushPrompt';
 
 export const metadata: Metadata = {
   title: 'FIRE ARENA - Free Fire Esports Tournaments & PvP',
-  description: 'Join Solo, Duo, Squad Tournaments, 1v1 PvP Challenges & Win Real UPI Cash',
+  description: 'Join Solo, Duo, Squad Tournaments, 1v1 PvP Challenges & Win Coins',
   manifest: '/manifest.json',
   themeColor: '#FF4D00',
   viewport: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0',
