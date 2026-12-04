@@ -480,7 +480,7 @@ export default function AdminPage() {
             .eq('id', settingsId);
           if (error) throw error;
           setQrUrl(dataUrl);
-          alert('✅ Payment QR uploaded! Players will now see this QR in Add Money.');
+          alert('✅ Payment QR uploaded! Players will now see this QR in Add Coins.');
         } catch (err: any) {
           alert(err.message || 'QR upload failed');
         } finally {
@@ -959,7 +959,7 @@ export default function AdminPage() {
           <div className="flex justify-between items-center border-b border-white/5 pb-3">
             <div>
               <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
-                <ArrowDownCircle className="text-[#00E676]" size={18} /> Player Add Money (UPI / UTR Deposits)
+                <ArrowDownCircle className="text-[#00E676]" size={18} /> Player Add Coins (UPI / UTR Deposits)
               </h3>
               <p className="text-xs text-slate-400">
                 Verify the 12-digit UTR in your bank statement, then click "Approve" to credit player deposit cash.
@@ -1325,7 +1325,7 @@ export default function AdminPage() {
             </div>
 
             <div className="bg-[#0B0E14] border border-white/10 rounded-2xl p-4 space-y-3">
-              <label className="text-xs text-slate-300 font-bold block">Payment QR Code (shown to players in Add Money)</label>
+              <label className="text-xs text-slate-300 font-bold block">Payment QR Code (shown to players in Add Coins)</label>
               {qrUrl ? (
                 <img src={qrUrl} alt="Payment QR" className="w-44 h-44 object-contain bg-white rounded-xl border border-white/10" />
               ) : (
