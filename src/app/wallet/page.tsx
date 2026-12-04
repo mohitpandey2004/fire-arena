@@ -5,8 +5,10 @@ import { getMe } from '@/lib/userData';
 import { useRouter } from 'next/navigation';
 import {
   Wallet, ArrowDownCircle, ArrowUpCircle, ShieldCheck, Copy,
-  CheckCircle2, AlertCircle, QrCode, ExternalLink
+  CheckCircle2, AlertCircle, QrCode, ExternalLink, Coins
 } from 'lucide-react';
+
+const Coin = ({ s = 16 }: { s?: number }) => <Coins size={s} className="inline-block align-[-2px] mr-0.5" />;
 
 export default function WalletPage() {
   const router = useRouter();
@@ -79,7 +81,7 @@ export default function WalletPage() {
       return;
     }
     if (!Number.isFinite(Number(amount)) || Number(amount) < 10) {
-      alert('Minimum deposit amount is ₹10.');
+      alert('Minimum deposit amount is 10 Coins.');
       return;
     }
     setSubmitting(true);
@@ -100,7 +102,7 @@ export default function WalletPage() {
         throw error;
       }
 
-      alert('Deposit submitted successfully! Admin will verify and credit your Deposit Cash within 5 minutes.');
+      alert('Deposit submitted successfully! Admin will verify and credit your Deposit Coins within 5 minutes.');
       setUtrNumber('');
       setActiveTab('balances');
       loadWalletData(true);
@@ -117,12 +119,12 @@ export default function WalletPage() {
     e.preventDefault();
     const withdrawNum = Number(withdrawAmount);
     if (withdrawNum < 50) {
-      alert('Minimum withdrawal amount is ₹50.');
+      alert('Minimum withdrawal amount is 50 Coins.');
       return;
     }
     const currentWinning = Number(wallet?.winning_balance) || 0;
     if (withdrawNum > currentWinning) {
-      alert(`Insufficient Winning Cash balance! Available: ₹${currentWinning.toFixed(2)}.`);
+      alert(`Insufficient Winning Coins balance! Available: ${currentWinning.toFixed(2)} Coins.`);
       return;
     }
     if (!profile?.upi_id || profile.upi_id === 'Not Set') {
@@ -166,7 +168,7 @@ export default function WalletPage() {
         description: `Withdrawal to ${profile.upi_id} (Processing)`,
       });
 
-      alert(`Withdrawal request of ₹${withdrawNum} submitted! Payout will be sent to your UPI ID: ${profile.upi_id}.`);
+      alert(`Withdrawal request of ${withdrawNum} Coins submitted! Payout will be sent to your UPI ID: ${profile.upi_id}.`);
       setActiveTab('balances');
       loadWalletData(true);
       window.dispatchEvent(new Event('fa-wallet-change'));
@@ -200,7 +202,8 @@ export default function WalletPage() {
         <div className="flex justify-between items-start mb-6">
           <div>
             <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">Total Available Balance</span>
-            <span className="text-3xl font-black text-white mt-1 block">₹{totalBalance.toFixed(2)}</span>
+            <span className="text-3xl font-black text-white mt-1 block"><Coin s={22} />{totalBalance.toFixed(2)}</span>
+            
           </div>
           <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
             <Wallet className="text-[#FFB800]" size={28} />
@@ -210,18 +213,18 @@ export default function WalletPage() {
         {/* 3 Balances Grid */}
         <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10">
           <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-white/5">
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">Deposit Cash</span>
-            <span className="text-base font-black text-white mt-0.5 block">₹{Number(wallet?.deposit_balance || 0).toFixed(2)}</span>
+            <span className="text-[10px] text-slate-400 uppercase font-bold block">Deposit Coins</span>
+            <span className="text-base font-black text-white mt-0.5 block"><Coin />{Number(wallet?.deposit_balance || 0).toFixed(2)}</span>
             <span className="text-[9px] text-slate-500 block mt-1">Match Joins Only</span>
           </div>
           <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-[#00E676]/30">
-            <span className="text-[10px] text-[#00E676] uppercase font-bold block">Winning Cash</span>
-            <span className="text-base font-black text-[#00E676] mt-0.5 block">₹{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
+            <span className="text-[10px] text-[#00E676] uppercase font-bold block">Winning Coins</span>
+            <span className="text-base font-black text-[#00E676] mt-0.5 block"><Coin />{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
             <span className="text-[9px] text-green-400/80 block mt-1">100% Withdrawable</span>
           </div>
           <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-[#FFB800]/30">
-            <span className="text-[10px] text-[#FFB800] uppercase font-bold block">Bonus Cash</span>
-            <span className="text-base font-black text-[#FFB800] mt-0.5 block">₹{Number(wallet?.bonus_balance || 0).toFixed(2)}</span>
+            <span className="text-[10px] text-[#FFB800] uppercase font-bold block">Bonus Coins</span>
+            <span className="text-base font-black text-[#FFB800] mt-0.5 block"><Coin />{Number(wallet?.bonus_balance || 0).toFixed(2)}</span>
             <span className="text-[9px] text-amber-400/80 block mt-1">Usable in Matches</span>
           </div>
         </div>
@@ -280,12 +283,12 @@ export default function WalletPage() {
                     amount === amt ? 'bg-[#FF4D00] text-black shadow-lg shadow-[#FF4D00]/30' : 'bg-[#0B0E14] text-slate-300 border border-white/5 hover:border-white/20'
                   }`}
                 >
-                  ₹{amt}
+                  <Coin />{amt}
                 </button>
               ))}
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">Ya apna amount (Min ₹10)</span>
+              <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">Ya apna amount (Min 10 Coins)</span>
               <input
                 type="number"
                 min="10"
@@ -296,7 +299,7 @@ export default function WalletPage() {
               />
             </div>
             {Number(amount) < 10 && (
-              <p className="text-[11px] text-red-400">Minimum deposit ₹10 hai.</p>
+              <p className="text-[11px] text-red-400">Minimum deposit 10 Coins hai.</p>
             )}
           </div>
 
@@ -312,7 +315,7 @@ export default function WalletPage() {
                 className="max-w-[220px] max-h-[280px] w-auto h-auto rounded-lg object-contain mx-auto"
               />
             </div>
-            <div className="text-sm font-black text-white">Amount: <span className="text-[#00E676]">₹{amount}</span></div>
+            <div className="text-sm font-black text-white">Amount: <span className="text-[#00E676]"><Coin />{amount}</span></div>
 
             {/* Mobile 1-Tap UPI Pay Link */}
             <div>
@@ -320,10 +323,10 @@ export default function WalletPage() {
                 href={upiPayUrl}
                 className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#FFB800] hover:bg-[#FFA500] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg hover:scale-105 active:scale-95"
               >
-                <ExternalLink size={14} /> Open UPI App to Pay ₹{amount}
+                <ExternalLink size={14} /> Open UPI App to Add {amount} Coins
               </a>
               <p className="text-[10px] text-slate-500 mt-2 leading-relaxed">
-                Button se payment fail ho to: UPI ID niche se Copy karo, apne UPI app me jaake ₹{amount} manually bhejo, phir UTR daalo. Ya QR ka screenshot lekar app me "Scan from gallery" use karo.
+                Button se payment fail ho to: UPI ID niche se Copy karo, apne UPI app me jaake {amount} manually bhejo, phir UTR daalo. Ya QR ka screenshot lekar app me "Scan from gallery" use karo.
               </p>
             </div>
 
@@ -394,7 +397,7 @@ export default function WalletPage() {
         <form onSubmit={handleWithdrawSubmit} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <ArrowUpCircle size={18} className="text-[#00E676]" /> Withdraw Winning Cash
+              <ArrowUpCircle size={18} className="text-[#00E676]" /> Withdraw Winning Coins
             </h3>
             <button
               type="button"
@@ -406,13 +409,13 @@ export default function WalletPage() {
           </div>
 
           <div className="bg-[#0B0E14] p-4 rounded-2xl border border-[#00E676]/20">
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">Withdrawable Winning Cash</span>
-            <span className="text-2xl font-black text-[#00E676] mt-1 block">₹{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
+            <span className="text-[10px] text-slate-400 uppercase font-bold block">Withdrawable Winning Coins</span>
+            <span className="text-2xl font-black text-[#00E676] mt-1 block"><Coin s={20} />{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
             <span className="text-[10px] text-slate-500 mt-1 block">Transferred directly to your saved UPI ID</span>
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Withdrawal Amount (Min ₹50)</label>
+            <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Withdrawal Amount (Min 50 Coins)</label>
             <input
               type="number"
               min="50"
@@ -449,7 +452,7 @@ export default function WalletPage() {
             disabled={submitting || Number(withdrawAmount) < 50 || Number(withdrawAmount) > Number(wallet?.winning_balance || 0)}
             className="w-full py-3.5 bg-[#00E676] hover:bg-[#00c868] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#00E676]/25 disabled:opacity-50"
           >
-            {submitting ? 'Processing...' : `Request Payout of ₹${withdrawAmount}`}
+            {submitting ? 'Processing...' : `Request Payout of ${withdrawAmount} Coins`}
           </button>
         </form>
       )}
@@ -473,7 +476,7 @@ export default function WalletPage() {
                       ? 'text-[#00E676]'
                       : 'text-red-400'
                   }`}>
-                    {tx.type === 'deposit' || tx.type === 'match_winning' || tx.type === 'refund' || tx.type === 'pvp_winning' || tx.type === 'spin_reward' ? '+' : '-'}₹{tx.amount}
+                    {tx.type === 'deposit' || tx.type === 'match_winning' || tx.type === 'refund' || tx.type === 'pvp_winning' || tx.type === 'spin_reward' ? '+' : '-'}<Coin s={12} />{tx.amount}
                   </div>
                   <span className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded ${
                     tx.status === 'completed' || tx.status === 'approved' ? 'bg-green-500/20 text-green-400' :
