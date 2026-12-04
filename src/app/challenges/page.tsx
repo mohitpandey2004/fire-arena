@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { Swords, Crown, Shield, Gift, Plus, Check, Clock, Sparkles, MessageCircle } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { ThemePicker } from '@/components/ThemePicker';
+import { getMe } from '@/lib/userData';
 
 export default function ChallengesPage() {
   const [activeTab, setActiveTab] = useState<'pvp' | 'vip' | 'guilds' | 'spin'>('pvp');
@@ -37,45 +38,33 @@ export default function ChallengesPage() {
   const vipDaysLeft = vipActive ? Math.max(1, Math.ceil((vipExpiry - Date.now()) / 86400000)) : 0;
   const activeTier: 'gold' | 'pro' | null = vipActive ? (profile?.vip_tier === 'pro' ? 'pro' : 'gold') : null;
 
-  const loadData = async () => {
+  const loadData = async (force = false) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-        if (prof) setProfile(prof);
+      const [me, spinRes, pvpRes, guildRes] = await Promise.all([
+        session ? getMe(force) : Promise.resolve(null),
+        session
+          ? supabase.from('daily_spins').select('created_at').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
+          : Promise.resolve({ data: null } as any),
+        supabase.from('pvp_challenges').select('*, challenger:profiles!challenger_id(in_game_name, free_fire_uid)').order('created_at', { ascending: false }).limit(50),
+        supabase.from('guilds').select('*').order('total_trophies', { ascending: false }).limit(50),
+      ]);
 
-        const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
-        if (wall) setWallet(wall);
+      if (me?.profile) setProfile(me.profile);
+      if (me?.wallet) setWallet(me.wallet);
 
-        // Check 24-hour exact spin cooldown
-        const { data: lastSpin } = await supabase
-          .from('daily_spins')
-          .select('created_at')
-          .eq('user_id', session.user.id)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (lastSpin?.created_at) {
-          const lastSpinTime = new Date(lastSpin.created_at).getTime();
-          const nextAvailableTime = lastSpinTime + (24 * 60 * 60 * 1000); // exactly 24 hours
-          if (Date.now() < nextAvailableTime) {
-            setCooldownEnd(nextAvailableTime);
-          } else {
-            setCooldownEnd(null);
-            setTimeLeft(null);
-          }
+      const lastSpin: any = (spinRes as any)?.data;
+      if (lastSpin?.created_at) {
+        const nextAvailableTime = new Date(lastSpin.created_at).getTime() + 24 * 60 * 60 * 1000;
+        if (Date.now() < nextAvailableTime) {
+          setCooldownEnd(nextAvailableTime);
+        } else {
+          setCooldownEnd(null);
+          setTimeLeft(null);
         }
       }
-
-      const { data: pvps } = await supabase
-        .from('pvp_challenges')
-        .select('*, challenger:profiles!challenger_id(in_game_name, free_fire_uid)')
-        .order('created_at', { ascending: false });
-      if (pvps) setPvpList(pvps);
-
-      const { data: gList } = await supabase.from('guilds').select('*').order('total_trophies', { ascending: false });
-      if (gList) setGuilds(gList);
+      if ((pvpRes as any)?.data) setPvpList((pvpRes as any).data);
+      if ((guildRes as any)?.data) setGuilds((guildRes as any).data);
     } catch (err) {
       console.error('Error loading challenges data:', err);
     } finally {
@@ -187,7 +176,7 @@ export default function ChallengesPage() {
         });
 
         setSpinReward(`🎉 You won ₹${wonAmount} Bonus Cash! Credited to your wallet (Usable in Matches).`);
-        await loadData();
+        await loadData(true);
       } catch (err: any) {
         console.error('Spin error:', err);
         alert(err.message || 'Spin failed. Please try again.');
@@ -265,7 +254,8 @@ export default function ChallengesPage() {
 
       alert(`⚔️ PvP challenge created! ₹${entry} placed in escrow. Other players can now accept.`);
       setShowCreatePvp(false);
-      loadData();
+      loadData(true);
+      window.dispatchEvent(new Event('fa-wallet-change'));
     } catch (err: any) {
       alert(err.message || 'Failed to create PvP challenge');
     } finally {
@@ -345,7 +335,8 @@ export default function ChallengesPage() {
 
       confetti();
       alert(`⚔️ PvP Challenge Accepted! ₹${fee} deducted from your wallet. Custom Room details will be assigned.`);
-      loadData();
+      loadData(true);
+      window.dispatchEvent(new Event('fa-wallet-change'));
     } catch (err: any) {
       alert(err.message || 'Failed to accept PvP challenge');
     }
@@ -377,7 +368,7 @@ export default function ChallengesPage() {
       confetti({ particleCount: 160, spread: 90, origin: { y: 0.7 } });
       alert(`🎉 ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} activated for 30 days! All perks are now on your account.`);
       await supabase.from('profiles').update({ theme_pref: null }).eq('id', session.user.id);
-      await loadData();
+      await loadData(true);
       window.dispatchEvent(new Event('fa-theme-change'));
     } catch (err: any) {
       alert(err.message || 'Failed to activate VIP');
@@ -534,12 +525,11 @@ export default function ChallengesPage() {
             </div>
           )}
 
-          {vipActive && <ThemePicker profile={profile} onChanged={loadData} />}
+          {vipActive && <ThemePicker profile={profile} onChanged={() => loadData(true)} />}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Gold Pass - Rs 150 */}
             <div className="relative overflow-hidden rounded-3xl p-6 space-y-4 border-2 border-[#FFB800] bg-gradient-to-br from-[#2A1D00] via-[#151108] to-[#0B0E14] shadow-2xl shadow-[#FFB800]/20">
-              <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-[#FFB800]/20 blur-3xl pointer-events-none" />
               <div className="relative flex justify-between items-start">
                 <div>
                   <span className="px-2.5 py-0.5 bg-[#FFB800]/20 text-[#FFD769] rounded font-black text-[10px] uppercase">30 Days</span>
@@ -567,8 +557,6 @@ export default function ChallengesPage() {
 
             {/* Pro Elite Pass - Rs 250 */}
             <div className="relative overflow-hidden rounded-3xl p-6 space-y-4 border-2 border-fuchsia-500 bg-gradient-to-br from-[#2B0A4A] via-[#140A26] to-[#07101F] shadow-2xl shadow-fuchsia-500/25">
-              <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-fuchsia-500/25 blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-16 -left-16 w-44 h-44 rounded-full bg-cyan-400/15 blur-3xl pointer-events-none" />
               <div className="relative flex justify-between items-start">
                 <div>
                   <span className="px-2.5 py-0.5 bg-fuchsia-500/20 text-fuchsia-300 rounded font-black text-[10px] uppercase">Best Value • 30 Days</span>
