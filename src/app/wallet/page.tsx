@@ -239,7 +239,7 @@ export default function WalletPage() {
                 : 'bg-white/5 text-white hover:bg-white/10'
             }`}
           >
-            <ArrowDownCircle size={16} /> Add Money (UPI)
+            <ArrowDownCircle size={16} /> Add Coins
           </button>
           <button
             onClick={() => setActiveTab('withdraw')}
@@ -254,12 +254,12 @@ export default function WalletPage() {
         </div>
       </div>
 
-      {/* --- ADD MONEY (Dynamic UPI QR Code + Anti-Fraud UTR) --- */}
+      {/* --- ADD COINS (Dynamic UPI QR Code + Anti-Fraud UTR) --- */}
       {activeTab === 'add' && (
         <form onSubmit={handleDepositSubmit} className="bg-[#151A23] border border-white/10 rounded-3xl p-6 shadow-xl space-y-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <QrCode size={18} className="text-[#FF4D00]" /> Step 1: Scan & Pay with Any UPI App
+              <QrCode size={18} className="text-[#FF4D00]" /> Step 1: Scan & Get Coins with Any UPI App
             </h3>
             <button
               type="button"
