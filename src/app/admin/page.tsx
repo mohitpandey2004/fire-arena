@@ -1,4 +1,5 @@
 "use client";
+import { Coin } from '@/components/Coin';
 import { AdminNotifications } from '@/components/AdminNotifications';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
@@ -47,7 +48,7 @@ export default function AdminPage() {
   const [settings, setSettings] = useState({
     admin_upi: '8102584930@pthdfc',
     whatsapp_url: '',
-    ticker_text: '🏆 Welcome to Fire Arena! Play Daily Tournaments & Win Real Cash! Instant UPI Withdrawals.',
+    ticker_text: '🏆 Welcome to Fire Arena! Play Daily Tournaments & Win Coins! Fast UPI Withdrawals.',
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [copiedUpi, setCopiedUpi] = useState<string | null>(null);
@@ -218,7 +219,7 @@ export default function AdminPage() {
             reference_id: withItem.id,
           });
         }
-        alert(`✅ ₹${withItem.amount} marked as Paid!`);
+        alert(`✅ ${withItem.amount} Coins marked as Paid!`);
       } else {
         const { data: currentWallet } = await supabase
           .from('wallets')
@@ -242,11 +243,11 @@ export default function AdminPage() {
           wallet_type: 'winning',
           amount: withItem.amount,
           status: 'completed',
-          description: `Withdrawal Rejected & Refunded: ₹${withItem.amount}`,
+          description: `Withdrawal Rejected & Refunded: ${withItem.amount} Coins`,
           reference_id: withItem.id,
         });
 
-        alert(`❌ Withdrawal rejected and ₹${withItem.amount} refunded back to player winning cash.`);
+        alert(`❌ Withdrawal rejected and ${withItem.amount} Coins refunded back to player winning cash.`);
       }
       loadAdminData();
     } catch (err: any) {
@@ -285,14 +286,14 @@ export default function AdminPage() {
           reference_id: depositItem.id,
         });
 
-        alert(`✅ Deposit of ₹${depositItem.amount} Approved & Credited to Player Wallet!`);
+        alert(`✅ Deposit of ${depositItem.amount} Coins Approved & Credited to Player Wallet!`);
       } else {
         await supabase
           .from('deposits')
           .update({ status: 'rejected', reviewed_at: new Date().toISOString() })
           .eq('id', depositItem.id);
 
-        alert(`❌ Deposit of ₹${depositItem.amount} Rejected.`);
+        alert(`❌ Deposit of ${depositItem.amount} Coins Rejected.`);
       }
       loadAdminData();
     } catch (err: any) {
@@ -570,7 +571,7 @@ export default function AdminPage() {
 
   const handleDistributeWinnings = async () => {
     if (!selectedTourney) return;
-    if (!confirm(`Declare result and credit ₹${totalPayout} in total to the players' Winning Cash? This cannot be repeated.`)) return;
+    if (!confirm(`Declare result and credit ${totalPayout} Coins in total to the players' Winning Coins? This cannot be repeated.`)) return;
 
     setDeclaring(true);
     try {
@@ -592,7 +593,7 @@ export default function AdminPage() {
       if (data && data.success === false) throw new Error(data.error);
 
       confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-      alert(`🎉 Result declared! ₹${data?.total ?? totalPayout} credited to ${data?.paid_players ?? 0} player(s) Winning Cash. Match is now COMPLETED.`);
+      alert(`🎉 Result declared! ${data?.total ?? totalPayout} Coins credited to ${data?.paid_players ?? 0} player(s) Winning Coins. Match is now COMPLETED.`);
       setShowDeclareModal(false);
       loadAdminData();
     } catch (err: any) {
@@ -729,7 +730,7 @@ export default function AdminPage() {
         description: `Admin manual adjustment: ${coinAdjustment.reason || 'Admin modification'}`,
       });
 
-      alert(`✅ Updated ${selectedPlayer.in_game_name}'s ${coinAdjustment.type} balance to ₹${updatedVal}!`);
+      alert(`✅ Updated ${selectedPlayer.in_game_name}'s ${coinAdjustment.type} balance to ${updatedVal} Coins!`);
       setShowCoinModal(false);
       loadAdminData();
     } catch (err: any) {
@@ -924,7 +925,7 @@ export default function AdminPage() {
                     <div className="flex items-center gap-4">
                       <div className="text-right">
                         <span className="text-[10px] text-slate-400 uppercase font-bold block">Withdrawal Amount</span>
-                        <span className="text-2xl font-black text-[#FFB800]">₹{w.amount}</span>
+                        <span className="text-2xl font-black text-[#FFB800]"><Coin />{w.amount}</span><span className="block text-[10px] text-slate-400 font-normal">Pay {w.amount} Coins via UPI</span>
                       </div>
 
                       {isPending && (
@@ -1017,7 +1018,7 @@ export default function AdminPage() {
                     <div className="flex items-center gap-4">
                       <div className="text-right">
                         <span className="text-[10px] text-slate-400 uppercase font-bold block">Deposit Amount</span>
-                        <span className="text-2xl font-black text-[#00E676]">₹{d.amount}</span>
+                        <span className="text-2xl font-black text-[#00E676]"><Coin />{d.amount}</span><span className="block text-[10px] text-slate-400 font-normal">Received {d.amount} Coins via UPI</span>
                       </div>
 
                       {isPending && (
@@ -1267,15 +1268,15 @@ export default function AdminPage() {
                   <div className="grid grid-cols-3 gap-2 bg-[#151A23] p-2 rounded-lg text-center text-xs">
                     <div>
                       <span className="text-[9px] text-slate-500 uppercase block font-bold">Deposit</span>
-                      <span className="font-mono font-bold text-white">₹{wall?.deposit_balance || 0}</span>
+                      <span className="font-mono font-bold text-white"><Coin />{wall?.deposit_balance || 0}</span>
                     </div>
                     <div>
                       <span className="text-[9px] text-slate-500 uppercase block font-bold">Winning</span>
-                      <span className="font-mono font-bold text-[#FFB800]">₹{wall?.winning_balance || 0}</span>
+                      <span className="font-mono font-bold text-[#FFB800]"><Coin />{wall?.winning_balance || 0}</span>
                     </div>
                     <div>
                       <span className="text-[9px] text-slate-500 uppercase block font-bold">Bonus</span>
-                      <span className="font-mono font-bold text-[#00E676]">₹{wall?.bonus_balance || 0}</span>
+                      <span className="font-mono font-bold text-[#00E676]"><Coin />{wall?.bonus_balance || 0}</span>
                     </div>
                   </div>
                 </div>
@@ -1405,7 +1406,7 @@ export default function AdminPage() {
               <div>
                 <span className="text-[10px] font-black uppercase text-[#FFB800]">Results & Payouts</span>
                 <h3 className="text-base font-black text-white uppercase mt-0.5">
-                  {selectedTourney?.title} (Pool: ₹{selectedTourney?.prize_pool})
+                  {selectedTourney?.title} (Pool: <Coin />{selectedTourney?.prize_pool})
                 </h3>
               </div>
               <button onClick={() => setShowDeclareModal(false)} className="text-slate-400 hover:text-white">
@@ -1481,7 +1482,7 @@ export default function AdminPage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[9px] text-slate-400 uppercase font-bold block mb-1">Prize Cash (₹)</label>
+                          <label className="text-[9px] text-slate-400 uppercase font-bold block mb-1">Prize Coins (Coins)</label>
                           <input
                             type="number"
                             value={res.winnings}
@@ -1501,8 +1502,8 @@ export default function AdminPage() {
 
             {registeredPlayers.length > 0 && (
               <div className="flex justify-between text-xs font-bold bg-[#0B0E14] border border-white/5 rounded-xl px-3 py-2">
-                <span className="text-slate-400">Total to pay: <span className="text-[#FFB800]">₹{totalPayout}</span></span>
-                <span className={totalPayout > Number(selectedTourney?.prize_pool || 0) ? 'text-red-400' : 'text-slate-400'}>Pool: ₹{selectedTourney?.prize_pool}</span>
+                <span className="text-slate-400">Total to pay: <span className="text-[#FFB800]"><Coin />{totalPayout}</span></span>
+                <span className={totalPayout > Number(selectedTourney?.prize_pool || 0) ? 'text-red-400' : 'text-slate-400'}>Pool: <Coin />{selectedTourney?.prize_pool}</span>
               </div>
             )}
 
@@ -1541,7 +1542,7 @@ export default function AdminPage() {
               >
                 <option value="deposit">Deposit Balance</option>
                 <option value="winning">Winning Balance (Withdrawable)</option>
-                <option value="bonus">Bonus Cash</option>
+                <option value="bonus">Bonus Coins</option>
               </select>
             </div>
 
@@ -1638,7 +1639,7 @@ export default function AdminPage() {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Entry Fee (₹)</label>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Entry Fee (Coins)</label>
                   <input
                     type="number"
                     value={tourneyForm.entry_fee}
@@ -1647,7 +1648,7 @@ export default function AdminPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Prize Pool (₹)</label>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Prize Pool (Coins)</label>
                   <input
                     type="number"
                     value={tourneyForm.prize_pool}
@@ -1656,7 +1657,7 @@ export default function AdminPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Per Kill (₹)</label>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Per Kill (Coins)</label>
                   <input
                     type="number"
                     value={tourneyForm.per_kill_reward}
