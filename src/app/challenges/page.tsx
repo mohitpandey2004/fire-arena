@@ -1,4 +1,5 @@
 "use client";
+import { Coin } from '@/components/Coin';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Swords, Crown, Shield, Gift, Plus, Check, Clock, Sparkles, MessageCircle } from 'lucide-react';
@@ -143,7 +144,7 @@ export default function ChallengesPage() {
 
         if (spinErr) throw spinErr;
 
-        // 2. Automatically credit Bonus Cash in user wallet
+        // 2. Automatically credit Bonus Coins in user wallet
         const { data: wall } = await supabase.from('wallets').select('*').eq('user_id', session.user.id).single();
         const currentBonus = Number(wall?.bonus_balance) || 0;
         const newBonus = currentBonus + wonAmount;
@@ -162,7 +163,7 @@ export default function ChallengesPage() {
           wallet_type: 'bonus',
           amount: wonAmount,
           status: 'completed',
-          description: `Daily Lucky Spin Bonus Cash: ₹${wonAmount} (Only usable for Match entry)`,
+          description: `Daily Lucky Spin Bonus Coins: ${wonAmount} Coins (Only usable for Match entry)`,
         });
 
         // Set local 24h cooldown timer
@@ -175,7 +176,7 @@ export default function ChallengesPage() {
           origin: { y: 0.6 }
         });
 
-        setSpinReward(`🎉 You won ₹${wonAmount} Bonus Cash! Credited to your wallet (Usable in Matches).`);
+        setSpinReward(`🎉 You won ${wonAmount} Coins Bonus Coins! Credited to your wallet (Usable in Matches).`);
         await loadData(true);
       } catch (err: any) {
         console.error('Spin error:', err);
@@ -191,7 +192,7 @@ export default function ChallengesPage() {
     e.preventDefault();
     const entry = Number(pvpEntry);
     if (entry < 10) {
-      alert('Minimum PvP entry fee is ₹10.');
+      alert('Minimum PvP entry fee is 10 Coins.');
       return;
     }
 
@@ -200,7 +201,7 @@ export default function ChallengesPage() {
     const totalAvail = depBal + winBal;
 
     if (totalAvail < entry) {
-      alert(`Insufficient balance to create challenge! Entry fee is ₹${entry}. Your balance: ₹${totalAvail.toFixed(2)}. Please add money to your wallet.`);
+      alert(`Insufficient balance to create challenge! Entry fee is ${entry} Coins. Your balance: ${totalAvail.toFixed(2)} Coins. Please add money to your wallet.`);
       return;
     }
 
@@ -248,11 +249,11 @@ export default function ChallengesPage() {
         wallet_type: depBal >= entry ? 'deposit' : 'mixed',
         amount: entry,
         status: 'completed',
-        description: `Created PvP Challenge: ${pvpMode} (Escrow: ₹${entry})`,
+        description: `Created PvP Challenge: ${pvpMode} (Escrow: ${entry} Coins)`,
         reference_id: newPvp?.id,
       });
 
-      alert(`⚔️ PvP challenge created! ₹${entry} placed in escrow. Other players can now accept.`);
+      alert(`⚔️ PvP challenge created! ${entry} Coins placed in escrow. Other players can now accept.`);
       setShowCreatePvp(false);
       loadData(true);
       window.dispatchEvent(new Event('fa-wallet-change'));
@@ -288,12 +289,12 @@ export default function ChallengesPage() {
       const fee = Number(pvp.entry_fee);
 
       if (totalAvail < fee) {
-        alert(`Insufficient balance! Entry fee is ₹${fee}. Your balance: ₹${totalAvail.toFixed(2)}. Please add money to your wallet.`);
+        alert(`Insufficient balance! Entry fee is ${fee} Coins. Your balance: ${totalAvail.toFixed(2)} Coins. Please add money to your wallet.`);
         return;
       }
 
       const confirmAccept = confirm(
-        `Accept 1v1 PvP Challenge for ₹${fee}?\nWinner receives ₹${pvp.winner_payout} (90% payout)!`
+        `Accept 1v1 PvP Challenge for ${fee} Coins?\nWinner receives ${pvp.winner_payout} Coins (90% payout)!`
       );
       if (!confirmAccept) return;
 
@@ -334,7 +335,7 @@ export default function ChallengesPage() {
       if (pvpErr) throw pvpErr;
 
       confetti();
-      alert(`⚔️ PvP Challenge Accepted! ₹${fee} deducted from your wallet. Custom Room details will be assigned.`);
+      alert(`⚔️ PvP Challenge Accepted! ${fee} Coins deducted from your wallet. Custom Room details will be assigned.`);
       loadData(true);
       window.dispatchEvent(new Event('fa-wallet-change'));
     } catch (err: any) {
@@ -356,10 +357,10 @@ export default function ChallengesPage() {
 
       const total = (Number(wallet?.deposit_balance) || 0) + (Number(wallet?.winning_balance) || 0);
       if (total < cost) {
-        alert(`Insufficient balance. ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} costs ₹${cost}. Your balance: ₹${total.toFixed(2)}. Please add money to your wallet.`);
+        alert(`Insufficient balance. ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} costs ${cost} Coins. Your balance: ${total.toFixed(2)} Coins. Please add money to your wallet.`);
         return;
       }
-      if (!confirm(`Buy ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} for ₹${cost}? It is valid for 30 days and will be deducted from your wallet.`)) return;
+      if (!confirm(`Buy ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} for ${cost} Coins? It is valid for 30 days and will be deducted from your wallet.`)) return;
 
       setBuyingVip(true);
       const { error } = await supabase.rpc('buy_vip_pass', { p_tier: tier });
@@ -438,10 +439,10 @@ export default function ChallengesPage() {
                     <span className="text-[11px] text-slate-400 mt-1 block">
                       Challenger: <strong className="text-slate-200">{pvp.challenger?.in_game_name || 'Player'}</strong>
                     </span>
-                    <span className="text-[10px] text-[#00E676] font-bold block mt-0.5">Winner Payout: ₹{pvp.winner_payout}</span>
+                    <span className="text-[10px] text-[#00E676] font-bold block mt-0.5">Winner Payout: <Coin />{pvp.winner_payout}</span>
                   </div>
                   <div className="text-right space-y-2">
-                    <span className="text-xs font-black text-white block">Entry: ₹{pvp.entry_fee}</span>
+                    <span className="text-xs font-black text-white block">Entry: <Coin />{pvp.entry_fee}</span>
                     {pvp.status === 'open' ? (
                       <button
                         onClick={() => handleAcceptPvp(pvp)}
@@ -476,7 +477,7 @@ export default function ChallengesPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Entry Fee (₹)</label>
+                  <label className="text-[10px] font-bold text-slate-300 block mb-1 uppercase">Entry Fee (Coins)</label>
                   <input
                     type="number"
                     min="10"
@@ -486,8 +487,8 @@ export default function ChallengesPage() {
                     className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
                   />
                   <div className="flex justify-between text-[10px] text-slate-400 mt-1">
-                    <span>Total Pot: ₹{Number(pvpEntry) * 2}</span>
-                    <span className="text-[#00E676] font-bold">Winner: ₹{Number(pvpEntry) * 2 * 0.9}</span>
+                    <span>Total Pot: <Coin />{Number(pvpEntry) * 2}</span>
+                    <span className="text-[#00E676] font-bold">Winner: <Coin />{Number(pvpEntry) * 2 * 0.9}</span>
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -537,7 +538,7 @@ export default function ChallengesPage() {
                 </div>
                 <Crown className="text-[#FFB800] drop-shadow-[0_0_8px_rgba(255,184,0,0.7)]" size={34} />
               </div>
-              <div className="relative text-4xl font-black text-[#FFB800]">₹150 <span className="text-xs text-slate-400 font-normal">/ month</span></div>
+              <div className="relative text-4xl font-black text-[#FFB800]">150 Coins <span className="text-xs text-slate-400 font-normal">/ month</span></div>
 
               <ul className="relative text-xs text-slate-200 space-y-2">
                 <li className="flex items-center gap-2"><Check size={14} className="text-[#FFB800]" /> Golden Crown VIP badge on profile</li>
@@ -551,7 +552,7 @@ export default function ChallengesPage() {
                 disabled={vipActive || buyingVip}
                 className={`relative w-full py-3 font-black text-xs uppercase tracking-wider rounded-xl transition-all ${vipActive ? 'bg-white/5 text-slate-400 cursor-not-allowed' : 'bg-gradient-to-r from-[#FFD769] via-[#FFB800] to-[#FF8A00] text-black shadow-lg shadow-[#FFB800]/30 active:scale-95'}`}
               >
-                {buyingVip ? 'Please wait...' : activeTier === 'gold' ? 'Already active' : vipActive ? 'Pass active' : 'Get VIP Gold • ₹150'}
+                {buyingVip ? 'Please wait...' : activeTier === 'gold' ? 'Already active' : vipActive ? 'Pass active' : 'Get VIP Gold • 150 Coins'}
               </button>
             </div>
 
@@ -564,7 +565,7 @@ export default function ChallengesPage() {
                 </div>
                 <Crown className="text-fuchsia-400 drop-shadow-[0_0_10px_rgba(217,70,239,0.8)]" size={34} />
               </div>
-              <div className="relative text-4xl font-black text-white">₹250 <span className="text-xs text-slate-400 font-normal">/ month</span></div>
+              <div className="relative text-4xl font-black text-white">250 Coins <span className="text-xs text-slate-400 font-normal">/ month</span></div>
 
               <ul className="relative text-xs text-slate-200 space-y-2">
                 <li className="flex items-center gap-2"><Check size={14} className="text-fuchsia-400" /> Everything in VIP Gold</li>
@@ -578,7 +579,7 @@ export default function ChallengesPage() {
                 disabled={vipActive || buyingVip}
                 className={`relative w-full py-3 font-black text-xs uppercase tracking-wider rounded-xl transition-all ${vipActive ? 'bg-white/5 text-slate-400 cursor-not-allowed' : 'bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-purple-600 text-white shadow-lg shadow-fuchsia-500/30 active:scale-95'}`}
               >
-                {buyingVip ? 'Please wait...' : activeTier === 'pro' ? 'Already active' : vipActive ? 'Pass active' : 'Get VIP Pro • ₹250'}
+                {buyingVip ? 'Please wait...' : activeTier === 'pro' ? 'Already active' : vipActive ? 'Pass active' : 'Get VIP Pro • 250 Coins'}
               </button>
             </div>
           </div>
@@ -630,10 +631,10 @@ export default function ChallengesPage() {
           <div>
             <h3 className="text-lg font-black text-white uppercase tracking-wider">Daily Lucky Spin</h3>
             <p className="text-xs text-slate-400 mt-1">
-              Win <strong className="text-[#FFB800]">₹1 to ₹5 Bonus Cash</strong> every 24 hours!
+              Win <strong className="text-[#FFB800]">1 to 5 Bonus Coins</strong> every 24 hours!
             </p>
             <span className="text-[10px] text-slate-500 mt-0.5 block">
-              Bonus Cash is directly added to your wallet for entering matches.
+              Bonus Coins is directly added to your wallet for entering matches.
             </span>
           </div>
 
@@ -643,7 +644,7 @@ export default function ChallengesPage() {
               {spinning ? '🎰' : '🎡'}
             </span>
             <div className="mt-2 text-[10px] font-black text-[#FFB800] uppercase tracking-wider">
-              {spinning ? 'Spinning...' : '₹1 • ₹2 • ₹3 • ₹5'}
+              {spinning ? 'Spinning...' : '1 • 2 • 3 • 5 Coins'}
             </div>
           </div>
 
