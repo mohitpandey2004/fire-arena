@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Swords, Crown, Shield, Gift, Plus, Check, Clock, Sparkles } from 'lucide-react';
+import { Swords, Crown, Shield, Gift, Plus, Check, Clock, Sparkles, MessageCircle } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export default function ChallengesPage() {
@@ -23,6 +23,18 @@ export default function ChallengesPage() {
   const [pvpEntry, setPvpEntry] = useState('50');
   const [pvpMode, setPvpMode] = useState('1v1 Desert Eagle');
   const [creatingPvp, setCreatingPvp] = useState(false);
+  const [buyingVip, setBuyingVip] = useState(false);
+  const [loungeUrl, setLoungeUrl] = useState('');
+
+  useEffect(() => {
+    supabase.from('platform_settings').select('whatsapp_group_url').limit(1).maybeSingle()
+      .then(({ data }) => { if (data?.whatsapp_group_url) setLoungeUrl(data.whatsapp_group_url); });
+  }, []);
+
+  const vipExpiry = profile?.vip_expires_at ? new Date(profile.vip_expires_at).getTime() : 0;
+  const vipActive = !!profile?.is_vip && vipExpiry > Date.now();
+  const vipDaysLeft = vipActive ? Math.max(1, Math.ceil((vipExpiry - Date.now()) / 86400000)) : 0;
+  const activeTier: 'gold' | 'pro' | null = vipActive ? (profile?.vip_tier === 'pro' ? 'pro' : 'gold') : null;
 
   const loadData = async () => {
     try {
@@ -224,8 +236,9 @@ export default function ChallengesPage() {
       if (wallErr) throw wallErr;
 
       const totalPot = entry * 2;
-      const winnerPayout = totalPot * 0.90;
-      const platformFee = totalPot * 0.10;
+      const feeRate = activeTier === 'pro' ? 0 : 0.10;
+      const winnerPayout = totalPot * (1 - feeRate);
+      const platformFee = totalPot * feeRate;
 
       const { data: newPvp, error: pvpErr } = await supabase.from('pvp_challenges').insert({
         challenger_id: session.user.id,
@@ -337,70 +350,36 @@ export default function ChallengesPage() {
     }
   };
 
-  // --- 4. Buy VIP Pass with Real Wallet Deduction ---
-  const handleBuyVip = async (tier: 'gold' | 'pro', cost: number) => {
+  // --- 4. Buy VIP Pass (server-side: price, lock and perks are enforced in the database) ---
+  const handleBuyVip = async (tier: 'gold' | 'pro') => {
+    if (buyingVip) return;
+    const cost = tier === 'gold' ? 150 : 250;
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
         alert('Please login first to purchase VIP.');
         return;
       }
+      if (vipActive) return;
 
-      const depBal = Number(wallet?.deposit_balance) || 0;
-      const winBal = Number(wallet?.winning_balance) || 0;
-      const totalAvail = depBal + winBal;
-
-      if (totalAvail < cost) {
-        alert(
-          `Insufficient balance! VIP ${tier.toUpperCase()} Pass costs ₹${cost}. Your total balance is ₹${totalAvail.toFixed(2)} (Deposit: ₹${depBal}, Winning: ₹${winBal}). Please add money to your wallet.`
-        );
+      const total = (Number(wallet?.deposit_balance) || 0) + (Number(wallet?.winning_balance) || 0);
+      if (total < cost) {
+        alert(`Insufficient balance. ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} costs ₹${cost}. Your balance: ₹${total.toFixed(2)}. Please add money to your wallet.`);
         return;
       }
+      if (!confirm(`Buy ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} for ₹${cost}? It is valid for 30 days and will be deducted from your wallet.`)) return;
 
-      const confirmBuy = confirm(`Confirm purchase of VIP ${tier.toUpperCase()} Pass for ₹${cost}? Funds will be deducted from your wallet.`);
-      if (!confirmBuy) return;
+      setBuyingVip(true);
+      const { error } = await supabase.rpc('buy_vip_pass', { p_tier: tier });
+      if (error) throw error;
 
-      let newDep = depBal;
-      let newWin = winBal;
-      if (newDep >= cost) {
-        newDep -= cost;
-      } else {
-        const rem = cost - newDep;
-        newDep = 0;
-        newWin -= rem;
-      }
-
-      const { error: wallErr } = await supabase
-        .from('wallets')
-        .update({ deposit_balance: newDep, winning_balance: newWin })
-        .eq('user_id', session.user.id);
-      if (wallErr) throw wallErr;
-
-      await supabase.from('transactions').insert({
-        user_id: session.user.id,
-        type: 'vip_purchase',
-        wallet_type: depBal >= cost ? 'deposit' : 'mixed',
-        amount: cost,
-        status: 'completed',
-        description: `Purchased VIP ${tier.toUpperCase()} Pass (30 Days)`,
-      });
-
-      const expires = new Date();
-      expires.setDate(expires.getDate() + 30);
-
-      const { error: profErr } = await supabase.from('profiles').update({
-        is_vip: true,
-        vip_tier: tier,
-        vip_expires_at: expires.toISOString(),
-      }).eq('id', session.user.id);
-
-      if (profErr) throw profErr;
-
-      confetti();
-      alert(`🎉 Congratulations! You are now a ${tier.toUpperCase()} VIP Member! ₹${cost} has been deducted from your wallet.`);
-      loadData();
+      confetti({ particleCount: 160, spread: 90, origin: { y: 0.7 } });
+      alert(`🎉 ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} activated for 30 days! All perks are now on your account.`);
+      await loadData();
     } catch (err: any) {
       alert(err.message || 'Failed to activate VIP');
+    } finally {
+      setBuyingVip(false);
     }
   };
 
@@ -410,7 +389,7 @@ export default function ChallengesPage() {
       <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-white/10">
         {[
           { id: 'pvp', label: '1v1 PvP Arena', icon: Swords },
-          { id: 'vip', label: 'VIP Gold Pass', icon: Crown },
+          { id: 'vip', label: 'VIP Pass', icon: Crown },
           { id: 'guilds', label: 'Guild Wars', icon: Shield },
           { id: 'spin', label: 'Daily Spin Rewards', icon: Gift },
         ].map((tab) => {
@@ -437,7 +416,7 @@ export default function ChallengesPage() {
           <div className="flex justify-between items-center">
             <div>
               <h2 className="text-base font-black text-white uppercase">Active 1v1 PvP Challenges</h2>
-              <span className="text-xs text-slate-400">Winner takes 90% pot • 10% platform fee</span>
+              <span className="text-xs text-slate-400">Winner takes 90% pot • 10% platform fee (0% for VIP Pro)</span>
             </div>
             <button
               onClick={() => setShowCreatePvp(true)}
@@ -539,60 +518,84 @@ export default function ChallengesPage() {
         </div>
       )}
 
-      {/* --- TAB 2: VIP Gold Pass --- */}
+      {/* --- TAB 2: VIP Passes --- */}
       {activeTab === 'vip' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto">
-          {/* Gold Pass */}
-          <div className="bg-gradient-to-b from-[#151A23] to-[#0B0E14] border-2 border-[#FFB800] rounded-3xl p-6 space-y-4 shadow-xl">
-            <div className="flex justify-between items-start">
-              <div>
-                <span className="px-2.5 py-0.5 bg-[#FFB800]/20 text-[#FFB800] rounded font-black text-[10px] uppercase">30 Days</span>
-                <h3 className="text-xl font-black text-white mt-1">VIP GOLD PASS</h3>
-              </div>
-              <Crown className="text-[#FFB800]" size={32} />
+        <div className="space-y-4 max-w-2xl mx-auto">
+          {vipActive && (
+            <div className={`rounded-2xl p-4 text-center border ${activeTier === 'pro' ? 'bg-purple-500/10 border-purple-400/40 text-purple-200' : 'bg-[#FFB800]/10 border-[#FFB800]/40 text-[#FFD769]'}`}>
+              <Crown className="inline -mt-1 mr-1" size={16} />
+              <span className="text-xs font-black uppercase tracking-wider">
+                {activeTier === 'pro' ? 'VIP Pro Elite' : 'VIP Gold'} active • {vipDaysLeft} day{vipDaysLeft === 1 ? '' : 's'} left
+              </span>
+              <div className="text-[10px] opacity-70 mt-0.5">Valid until {new Date(vipExpiry).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}. You can buy a new pass after it expires.</div>
             </div>
-            <div className="text-3xl font-black text-[#FFB800]">₹49 <span className="text-xs text-slate-400 font-normal">/ month</span></div>
+          )}
 
-            <ul className="text-xs text-slate-300 space-y-2">
-              <li className="flex items-center gap-2"><Check size={14} className="text-[#00E676]" /> Golden Crown Verified Badge on Profile</li>
-              <li className="flex items-center gap-2"><Check size={14} className="text-[#00E676]" /> Access to Daily VIP-Only Free Tournaments</li>
-              <li className="flex items-center gap-2"><Check size={14} className="text-[#00E676]" /> Priority 10-Minute UPI Withdrawals</li>
-              <li className="flex items-center gap-2"><Check size={14} className="text-[#00E676]" /> 2x Daily Spin Reward Multipliers</li>
-            </ul>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Gold Pass - Rs 150 */}
+            <div className="relative overflow-hidden rounded-3xl p-6 space-y-4 border-2 border-[#FFB800] bg-gradient-to-br from-[#2A1D00] via-[#151108] to-[#0B0E14] shadow-2xl shadow-[#FFB800]/20">
+              <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-[#FFB800]/20 blur-3xl pointer-events-none" />
+              <div className="relative flex justify-between items-start">
+                <div>
+                  <span className="px-2.5 py-0.5 bg-[#FFB800]/20 text-[#FFD769] rounded font-black text-[10px] uppercase">30 Days</span>
+                  <h3 className="text-xl font-black mt-1 bg-gradient-to-r from-[#FFE08A] via-[#FFB800] to-[#FF8A00] bg-clip-text text-transparent">VIP GOLD PASS</h3>
+                </div>
+                <Crown className="text-[#FFB800] drop-shadow-[0_0_8px_rgba(255,184,0,0.7)]" size={34} />
+              </div>
+              <div className="relative text-4xl font-black text-[#FFB800]">₹150 <span className="text-xs text-slate-400 font-normal">/ month</span></div>
 
-            <button
-              onClick={() => handleBuyVip('gold', 49)}
-              className="w-full py-3 bg-[#FFB800] hover:bg-[#FFA500] text-black font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#FFB800]/25"
-            >
-              {profile?.is_vip ? 'Renew VIP Gold (₹49)' : 'Activate VIP Gold (₹49)'}
-            </button>
+              <ul className="relative text-xs text-slate-200 space-y-2">
+                <li className="flex items-center gap-2"><Check size={14} className="text-[#FFB800]" /> Golden Crown VIP badge on profile</li>
+                <li className="flex items-center gap-2"><Check size={14} className="text-[#FFB800]" /> Golden avatar ring &amp; premium gold profile</li>
+                <li className="flex items-center gap-2"><Check size={14} className="text-[#FFB800]" /> Access to VIP-only free tournaments</li>
+                <li className="flex items-center gap-2"><Check size={14} className="text-[#FFB800]" /> Priority UPI withdrawals</li>
+              </ul>
+
+              <button
+                onClick={() => handleBuyVip('gold')}
+                disabled={vipActive || buyingVip}
+                className={`relative w-full py-3 font-black text-xs uppercase tracking-wider rounded-xl transition-all ${vipActive ? 'bg-white/5 text-slate-400 cursor-not-allowed' : 'bg-gradient-to-r from-[#FFD769] via-[#FFB800] to-[#FF8A00] text-black shadow-lg shadow-[#FFB800]/30 active:scale-95'}`}
+              >
+                {buyingVip ? 'Please wait...' : activeTier === 'gold' ? 'Already active' : vipActive ? 'Pass active' : 'Get VIP Gold • ₹150'}
+              </button>
+            </div>
+
+            {/* Pro Elite Pass - Rs 250 */}
+            <div className="relative overflow-hidden rounded-3xl p-6 space-y-4 border-2 border-fuchsia-500 bg-gradient-to-br from-[#2B0A4A] via-[#140A26] to-[#07101F] shadow-2xl shadow-fuchsia-500/25">
+              <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-fuchsia-500/25 blur-3xl pointer-events-none" />
+              <div className="absolute -bottom-16 -left-16 w-44 h-44 rounded-full bg-cyan-400/15 blur-3xl pointer-events-none" />
+              <div className="relative flex justify-between items-start">
+                <div>
+                  <span className="px-2.5 py-0.5 bg-fuchsia-500/20 text-fuchsia-300 rounded font-black text-[10px] uppercase">Best Value • 30 Days</span>
+                  <h3 className="text-xl font-black mt-1 bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-purple-400 bg-clip-text text-transparent">VIP PRO ELITE</h3>
+                </div>
+                <Crown className="text-fuchsia-400 drop-shadow-[0_0_10px_rgba(217,70,239,0.8)]" size={34} />
+              </div>
+              <div className="relative text-4xl font-black text-white">₹250 <span className="text-xs text-slate-400 font-normal">/ month</span></div>
+
+              <ul className="relative text-xs text-slate-200 space-y-2">
+                <li className="flex items-center gap-2"><Check size={14} className="text-fuchsia-400" /> Everything in VIP Gold</li>
+                <li className="flex items-center gap-2"><Check size={14} className="text-fuchsia-400" /> 0% platform fee on PvP challenges you create</li>
+                <li className="flex items-center gap-2"><Check size={14} className="text-fuchsia-400" /> Purple Elite Crown &amp; neon profile theme</li>
+                <li className="flex items-center gap-2"><Check size={14} className="text-fuchsia-400" /> Exclusive VIP Lounge access (WhatsApp)</li>
+              </ul>
+
+              <button
+                onClick={() => handleBuyVip('pro')}
+                disabled={vipActive || buyingVip}
+                className={`relative w-full py-3 font-black text-xs uppercase tracking-wider rounded-xl transition-all ${vipActive ? 'bg-white/5 text-slate-400 cursor-not-allowed' : 'bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-purple-600 text-white shadow-lg shadow-fuchsia-500/30 active:scale-95'}`}
+              >
+                {buyingVip ? 'Please wait...' : activeTier === 'pro' ? 'Already active' : vipActive ? 'Pass active' : 'Get VIP Pro • ₹250'}
+              </button>
+            </div>
           </div>
 
-          {/* Pro Pass */}
-          <div className="bg-gradient-to-b from-[#151A23] to-[#0B0E14] border border-white/10 rounded-3xl p-6 space-y-4 shadow-xl">
-            <div className="flex justify-between items-start">
-              <div>
-                <span className="px-2.5 py-0.5 bg-purple-500/20 text-purple-400 rounded font-black text-[10px] uppercase">30 Days</span>
-                <h3 className="text-xl font-black text-white mt-1">VIP PRO ELITE</h3>
-              </div>
-              <Crown className="text-purple-400" size={32} />
-            </div>
-            <div className="text-3xl font-black text-white">₹99 <span className="text-xs text-slate-400 font-normal">/ month</span></div>
-
-            <ul className="text-xs text-slate-300 space-y-2">
-              <li className="flex items-center gap-2"><Check size={14} className="text-[#00E676]" /> All VIP Gold Perks Included</li>
-              <li className="flex items-center gap-2"><Check size={14} className="text-[#00E676]" /> 0% Platform Fee on Custom PvP Challenges</li>
-              <li className="flex items-center gap-2"><Check size={14} className="text-[#00E676]" /> Exclusive Discord & WhatsApp VIP Lounge</li>
-              <li className="flex items-center gap-2"><Check size={14} className="text-[#00E676]" /> 1 Free Weekly Custom Room Card</li>
-            </ul>
-
-            <button
-              onClick={() => handleBuyVip('pro', 99)}
-              className="w-full py-3 bg-white/10 hover:bg-white/20 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all"
-            >
-              {profile?.vip_tier === 'pro' ? 'Renew VIP Pro (₹99)' : 'Activate VIP Pro (₹99)'}
-            </button>
-          </div>
+          {activeTier === 'pro' && loungeUrl && (
+            <a href={loungeUrl} target="_blank" rel="noopener noreferrer"
+               className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#25D366] text-black font-black text-xs uppercase tracking-wider">
+              <MessageCircle size={16} /> Join VIP Lounge
+            </a>
+          )}
         </div>
       )}
 
