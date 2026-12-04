@@ -17,7 +17,7 @@ export function BottomNav() {
   ];
 
   return (
-    <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B0E14]/95 backdrop-blur-md border-t border-white/10 px-3 py-2 flex items-center justify-around">
+    <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B0E14] border-t border-white/10 px-3 py-2 flex items-center justify-around">
       {links.map((link) => {
         const Icon = link.icon;
         const isActive = pathname === link.href;
