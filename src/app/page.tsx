@@ -29,8 +29,8 @@ function CountdownText({ t }: { t: any }) {
   }
   return (
     <>
-      <Clock size={14} className={isUrgent ? 'text-red-500 animate-pulse' : 'text-[#FFB800]'} />
-      <span className={`text-xs font-black ${isUrgent ? 'text-red-400 animate-pulse' : 'text-slate-300'}`}>{text}</span>
+      <Clock size={14} className={isUrgent ? 'text-red-500' : 'text-[#FFB800]'} />
+      <span className={`text-xs font-black ${isUrgent ? 'text-red-400' : 'text-slate-300'}`}>{text}</span>
     </>
   );
 }
@@ -284,7 +284,7 @@ export default function HomePage() {
                   {isLive ? (
                     <Link
                       href={`/tournament/${t.id}`}
-                      className="px-4 py-2 bg-gradient-to-r from-red-600 to-rose-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-red-600/30 animate-pulse"
+                      className="px-4 py-2 bg-gradient-to-r from-red-600 to-rose-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-red-600/30"
                     >
                       LIVE NOW
                     </Link>
