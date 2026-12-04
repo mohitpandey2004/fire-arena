@@ -161,6 +161,13 @@ export default function ProfilePage() {
   ].filter((s) => s.url);
   const hasContact = cfg.contact_phone || cfg.contact_email || cfg.contact_country;
   const playerTag = profile?.free_fire_uid || profile?.referral_code || '';
+  const vipEnd = profile?.vip_expires_at ? new Date(profile.vip_expires_at).getTime() : 0;
+  const vipOn = !!profile?.is_vip && vipEnd > Date.now();
+  const isPro = vipOn && profile?.vip_tier === 'pro';
+  const vipDays = vipOn ? Math.max(1, Math.ceil((vipEnd - Date.now()) / 86400000)) : 0;
+  const ring = isPro
+    ? 'border-fuchsia-400 shadow-fuchsia-500/50'
+    : vipOn ? 'border-[#FFB800] shadow-[#FFB800]/50' : 'border-[#FF4D00]/70 shadow-[#FF4D00]/20';
 
   return (
     <div className="max-w-md mx-auto space-y-6 pb-4">
@@ -170,17 +177,19 @@ export default function ProfilePage() {
           <img
             src={profile?.avatar_url || AVATAR_OPTIONS[0]}
             alt="Avatar"
-            className="w-32 h-32 rounded-full object-cover border-4 border-[#FF4D00]/70 shadow-xl shadow-[#FF4D00]/20"
+            className={`w-32 h-32 rounded-full object-cover border-4 shadow-2xl ${ring}`}
           />
           <span className="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-[#FF4D00] text-black flex items-center justify-center border-2 border-[#0B0E14]">
             <Pencil size={15} />
           </span>
         </button>
-        <h1 className="mt-4 text-2xl font-black text-white break-all">{profile?.in_game_name || 'Player'}</h1>
-        {profile?.is_vip && (
-          <span className="inline-block mt-1 text-[10px] font-black uppercase text-[#FFB800] bg-[#FFB800]/10 border border-[#FFB800]/20 px-2 py-0.5 rounded">
-            VIP {profile?.vip_tier || 'Gold'}
-          </span>
+        <h1 className={`mt-4 text-2xl font-black break-all ${isPro ? 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-purple-400 bg-clip-text text-transparent' : vipOn ? 'bg-gradient-to-r from-[#FFE08A] to-[#FFB800] bg-clip-text text-transparent' : 'text-white'}`}>{vipOn ? '👑 ' : ''}{profile?.in_game_name || 'Player'}</h1>
+        {vipOn && (
+          <div className="mt-2">
+            <span className={`inline-flex items-center gap-1.5 text-[11px] font-black uppercase px-3 py-1 rounded-full border ${isPro ? 'text-fuchsia-200 bg-gradient-to-r from-purple-600/30 to-cyan-500/20 border-fuchsia-400/50 shadow-lg shadow-fuchsia-500/20' : 'text-[#FFE08A] bg-gradient-to-r from-[#FFB800]/25 to-[#FF8A00]/15 border-[#FFB800]/50 shadow-lg shadow-[#FFB800]/20'}`}>
+              👑 {isPro ? 'VIP Pro Elite' : 'VIP Gold'} • {vipDays}d left
+            </span>
+          </div>
         )}
         {playerTag && (
           <div className="mt-2">
