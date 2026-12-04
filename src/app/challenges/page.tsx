@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Swords, Crown, Shield, Gift, Plus, Check, Clock, Sparkles, MessageCircle } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { ThemePicker } from '@/components/ThemePicker';
 
 export default function ChallengesPage() {
   const [activeTab, setActiveTab] = useState<'pvp' | 'vip' | 'guilds' | 'spin'>('pvp');
@@ -375,7 +376,9 @@ export default function ChallengesPage() {
 
       confetti({ particleCount: 160, spread: 90, origin: { y: 0.7 } });
       alert(`🎉 ${tier === 'gold' ? 'VIP Gold' : 'VIP Pro Elite'} activated for 30 days! All perks are now on your account.`);
+      await supabase.from('profiles').update({ theme_pref: null }).eq('id', session.user.id);
       await loadData();
+      window.dispatchEvent(new Event('fa-theme-change'));
     } catch (err: any) {
       alert(err.message || 'Failed to activate VIP');
     } finally {
@@ -530,6 +533,8 @@ export default function ChallengesPage() {
               <div className="text-[10px] opacity-70 mt-0.5">Valid until {new Date(vipExpiry).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}. You can buy a new pass after it expires.</div>
             </div>
           )}
+
+          {vipActive && <ThemePicker profile={profile} onChanged={loadData} />}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Gold Pass - Rs 150 */}
