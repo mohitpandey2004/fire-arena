@@ -6,6 +6,7 @@ import { InstallPwaPrompt } from '@/components/InstallPwaPrompt';
 import { VoiceProvider } from '@/components/VoiceProvider';
 import { VoiceMiniBar } from '@/components/VoiceMiniBar';
 import { ThemeApplier } from '@/components/ThemeApplier';
+import { PushPrompt } from '@/components/PushPrompt';
 
 export const metadata: Metadata = {
   title: 'FIRE ARENA - Free Fire Esports Tournaments & PvP',
@@ -38,6 +39,7 @@ export default function RootLayout({
           </main>
           <InstallPwaPrompt />
           <VoiceMiniBar />
+          <PushPrompt />
           <BottomNav />
         </VoiceProvider>
       </body>
