@@ -1,4 +1,5 @@
 "use client";
+import { ThemePicker } from '@/components/ThemePicker';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
@@ -202,6 +203,8 @@ export default function ProfilePage() {
         {profile?.upi_id && <p className="mt-1 text-[11px] text-slate-500 font-mono">UPI: {profile.upi_id}</p>}
         <p className="text-[11px] text-slate-600 font-mono">{userEmail}</p>
       </div>
+
+      {vipOn && <ThemePicker profile={profile} onChanged={() => window.dispatchEvent(new Event('fa-theme-change'))} />}
 
       {/* Edit / Wallet */}
       <div className="grid grid-cols-2 gap-3">
