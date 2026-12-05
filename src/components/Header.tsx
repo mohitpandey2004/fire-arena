@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import { getMe, clearMe } from '@/lib/userData';
 import { NotificationBell } from '@/components/NotificationBell';
+import { AppButton } from '@/components/AppButton';
 import { ShieldAlert, Wallet, LogIn, User, Coins } from 'lucide-react';
 
 export function Header() {
@@ -69,7 +70,8 @@ export function Header() {
       </nav>
 
       {/* Right Controls (Mobile & Desktop) */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3">
+        <AppButton />
         {user ? (
           <>
             {/* Direct Admin Button (Visible on Mobile & Desktop for Admin) */}
@@ -84,7 +86,7 @@ export function Header() {
             )}
 
             <Link href="/wallet" className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#151A23] border border-[#FFB800]/40 hover:border-[#FFB800] transition-colors shadow-inner">
-              <Wallet size={14} className="text-[#FFB800]" />
+              <Wallet size={14} className="text-[#FFB800] hidden sm:block" />
               <span className="text-xs font-black text-[#FFB800] flex items-center gap-0.5"><Coins size={12} />{totalBalance.toFixed(0)}</span>
               <span className="text-[10px] font-black text-white bg-[#FF4D00] rounded-full w-4 h-4 flex items-center justify-center ml-0.5">+</span>
             </Link>
