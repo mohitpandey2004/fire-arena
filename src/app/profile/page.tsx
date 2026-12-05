@@ -1,6 +1,7 @@
 "use client";
 import { Coin } from '@/components/Coin';
 import { ThemePicker } from '@/components/ThemePicker';
+import { ReferralCard } from '@/components/ReferralCard';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
@@ -146,7 +147,7 @@ export default function ProfilePage() {
 
   const copyReferral = () => {
     if (profile?.referral_code) {
-      navigator.clipboard.writeText(`Join ${cfg.brand_name || 'Fire Arena'} using my code: ${profile.referral_code} to get free 10 Coins bonus coins! https://fire-arena-alpha.vercel.app/auth`);
+      navigator.clipboard.writeText(`Join ${cfg.brand_name || 'Fire Arena'} using my code: ${profile.referral_code} and get 10 free Coins on signup! ${window.location.origin}/auth?ref=${profile.referral_code}`);
       setCopiedRef(true);
       setTimeout(() => setCopiedRef(false), 2000);
     }
@@ -244,10 +245,13 @@ export default function ProfilePage() {
         <span className="text-lg font-black whitespace-nowrap text-[#FFB800]"><Coin />{wallet?.winning_balance || 0}</span>
       </div>
 
+      <ReferralCard />
+
       {/* More (managed by admin) */}
       <div>
         <h2 className="text-xs font-black uppercase tracking-widest text-slate-500 mb-2 px-1">More</h2>
         <div className="bg-[#151A23] border border-white/5 rounded-3xl overflow-hidden divide-y divide-white/5">
+          <MenuRow href="/leaderboard" icon={Trophy} label="Leaderboard" />
           {pages.map((pg) => (
             <MenuRow key={pg.slug} href={`/p/${pg.slug}`} icon={PAGE_ICONS[pg.slug] || FileText} label={pg.title} />
           ))}
