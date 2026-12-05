@@ -66,6 +66,7 @@ export default function AdminPage() {
     is_vip_only: false,
     status: 'upcoming',
     rules: 'Strict mobile only. Emulators, iPad, and script hacks are strictly banned.',
+    rank_prizes: ['', '', ''] as string[],
   });
 
   const [adminStage, setAdminStage] = useState<'upcoming' | 'live' | 'completed' | 'cancelled'>('upcoming');
@@ -322,6 +323,7 @@ export default function AdminPage() {
       is_vip_only: false,
       status: 'upcoming',
       rules: 'Strict mobile only. Emulators, iPad, and script hacks are strictly banned.',
+      rank_prizes: ['', '', ''],
     });
     setShowCreateModal(true);
   };
@@ -340,6 +342,9 @@ export default function AdminPage() {
       is_vip_only: !!t.is_vip_only,
       status: t.status || 'upcoming',
       rules: t.rules || '',
+      rank_prizes: Array.isArray(t.prize_distribution) && t.prize_distribution.length > 0
+        ? t.prize_distribution.map((n: any) => String(n))
+        : ['', '', ''],
     });
     setShowCreateModal(true);
   };
@@ -361,6 +366,15 @@ export default function AdminPage() {
         is_vip_only: tourneyForm.is_vip_only,
         rules: tourneyForm.rules,
       };
+
+      // Rank prizes (shown to players, used to pre-fill results)
+      const dist = tourneyForm.rank_prizes.map((v) => Math.max(0, Number(v) || 0));
+      while (dist.length > 0 && dist[dist.length - 1] === 0) dist.pop();
+      const distSum = dist.reduce((a, b) => a + b, 0);
+      if (distSum > payload.prize_pool) {
+        throw new Error(`Rank prizes total (${distSum}) is more than the Prize Pool (${payload.prize_pool}). Please fix it.`);
+      }
+      payload.prize_distribution = dist.length > 0 ? dist : null;
 
       if (editingId) {
         const current = tournaments.find((t) => t.id === editingId);
@@ -559,10 +573,18 @@ export default function AdminPage() {
       initialData[reg.id] = {
         kills: reg.kills || 0,
         rank: reg.placement_rank || idx + 1,
-        winnings: reg.winning_cash_earned || 0,
+        winnings: reg.winning_cash_earned || autoPrize(tourney, reg.placement_rank || idx + 1, reg.kills || 0) || 0,
       };
     });
     setResultsData(initialData);
+  };
+
+  // Suggested prize = rank prize (from tournament setup) + kills x per-kill reward
+  const autoPrize = (t: any, rank: number, kills: number): number | null => {
+    const dist = t?.prize_distribution;
+    if (!Array.isArray(dist) || dist.length === 0) return null;
+    const base = rank >= 1 ? Number(dist[rank - 1]) || 0 : 0;
+    return base + Math.max(0, kills) * (Number(t?.per_kill_reward) || 0);
   };
 
   const totalPayout = registeredPlayers.reduce(
@@ -1465,10 +1487,11 @@ export default function AdminPage() {
                           <input
                             type="number"
                             value={res.rank}
-                            onChange={(e) => setResultsData(prev => ({
-                              ...prev,
-                              [reg.id]: { ...prev[reg.id], rank: Number(e.target.value) }
-                            }))}
+                            onChange={(e) => setResultsData(prev => {
+                              const rk = Number(e.target.value);
+                              const ap = autoPrize(selectedTourney, rk, Number(prev[reg.id]?.kills) || 0);
+                              return { ...prev, [reg.id]: { ...prev[reg.id], rank: rk, ...(ap !== null ? { winnings: ap } : {}) } };
+                            })}
                             className="w-full bg-[#151A23] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
                           />
                         </div>
@@ -1477,10 +1500,11 @@ export default function AdminPage() {
                           <input
                             type="number"
                             value={res.kills}
-                            onChange={(e) => setResultsData(prev => ({
-                              ...prev,
-                              [reg.id]: { ...prev[reg.id], kills: Number(e.target.value) }
-                            }))}
+                            onChange={(e) => setResultsData(prev => {
+                              const k = Number(e.target.value);
+                              const ap = autoPrize(selectedTourney, Number(prev[reg.id]?.rank) || 0, k);
+                              return { ...prev, [reg.id]: { ...prev[reg.id], kills: k, ...(ap !== null ? { winnings: ap } : {}) } };
+                            })}
                             className="w-full bg-[#151A23] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
                           />
                         </div>
@@ -1668,6 +1692,64 @@ export default function AdminPage() {
                     className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
                   />
                 </div>
+              </div>
+
+              <div className="bg-[#0B0E14] border border-white/10 rounded-2xl p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase">Rank Prizes (Coins) - players will see this</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pool = Number(tourneyForm.prize_pool) || 0;
+                      const a = Math.round(pool * 0.6);
+                      const b = Math.round(pool * 0.25);
+                      setTourneyForm({ ...tourneyForm, rank_prizes: [String(a), String(b), String(Math.max(0, pool - a - b))] });
+                    }}
+                    className="text-[10px] font-black text-[#FF4D00] uppercase"
+                  >
+                    Auto split 60/25/15
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {tourneyForm.rank_prizes.map((v, i) => (
+                    <div key={i}>
+                      <label className="text-[10px] text-slate-400 block mb-1">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '🏅'} Rank {i + 1}</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={v}
+                        placeholder="0"
+                        onChange={(e) => {
+                          const next = [...tourneyForm.rank_prizes];
+                          next[i] = e.target.value;
+                          setTourneyForm({ ...tourneyForm, rank_prizes: next });
+                        }}
+                        className="w-full bg-[#151A23] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between">
+                  {tourneyForm.rank_prizes.length < 10 ? (
+                    <button
+                      type="button"
+                      onClick={() => setTourneyForm({ ...tourneyForm, rank_prizes: [...tourneyForm.rank_prizes, ''] })}
+                      className="text-[10px] font-black text-slate-300 uppercase"
+                    >
+                      + Add rank
+                    </button>
+                  ) : <span />}
+                  {(() => {
+                    const sum = tourneyForm.rank_prizes.reduce((a, b) => a + (Number(b) || 0), 0);
+                    const pool = Number(tourneyForm.prize_pool) || 0;
+                    return (
+                      <span className={`text-[10px] font-bold ${sum > pool ? 'text-red-400' : 'text-slate-400'}`}>
+                        Total {sum} / Pool {pool}
+                      </span>
+                    );
+                  })()}
+                </div>
+                <p className="text-[10px] text-slate-500">Leave all empty to use the default 60/25/15 split.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
