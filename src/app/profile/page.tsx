@@ -240,8 +240,8 @@ export default function ProfilePage() {
         ))}
       </div>
       <div className="bg-[#151A23] border border-white/5 rounded-2xl px-4 py-3 flex items-center justify-between">
-        <span className="text-[11px] font-black uppercase text-slate-400">Winning Coins</span>
-        <span className="text-lg font-black text-[#FFB800]"><Coin />{wallet?.winning_balance || 0}</span>
+        <span className="text-[11px] font-black uppercase whitespace-nowrap text-slate-400">Winning Coins</span>
+        <span className="text-lg font-black whitespace-nowrap text-[#FFB800]"><Coin />{wallet?.winning_balance || 0}</span>
       </div>
 
       {/* More (managed by admin) */}
