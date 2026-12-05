@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { InstallPwaPrompt } from '@/components/InstallPwaPrompt';
+import { SupportButton } from '@/components/SupportButton';
 import { VoiceProvider } from '@/components/VoiceProvider';
 import { VoiceMiniBar } from '@/components/VoiceMiniBar';
 import { ThemeApplier } from '@/components/ThemeApplier';
@@ -48,6 +49,7 @@ export default function RootLayout({
             {children}
           </main>
           <InstallPwaPrompt />
+          <SupportButton />
           <VoiceMiniBar />
           <PushPrompt />
           <BottomNav />
