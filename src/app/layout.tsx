@@ -1,5 +1,5 @@
 import './globals.css';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Header } from '@/components/Header';
 import { BottomNav } from '@/components/BottomNav';
 import { InstallPwaPrompt } from '@/components/InstallPwaPrompt';
@@ -7,6 +7,14 @@ import { VoiceProvider } from '@/components/VoiceProvider';
 import { VoiceMiniBar } from '@/components/VoiceMiniBar';
 import { ThemeApplier } from '@/components/ThemeApplier';
 import { PushPrompt } from '@/components/PushPrompt';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  themeColor: '#0B0E14',
+};
 
 export const metadata: Metadata = {
   title: 'FIRE ARENA - Free Fire Esports Tournaments & PvP',
@@ -16,8 +24,6 @@ export const metadata: Metadata = {
     icon: [{ url: '/icons/favicon-48.png', sizes: '48x48', type: 'image/png' }, { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' }],
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
   },
-  themeColor: '#FF4D00',
-  viewport: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0',
 };
 
 export default function RootLayout({
