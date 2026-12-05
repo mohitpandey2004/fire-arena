@@ -65,6 +65,7 @@ export function Header() {
         <Link href="/challenges" className="text-sm font-bold text-slate-300 hover:text-[#FF4D00] transition-colors">PvP Challenges</Link>
         <Link href="/voice" className="text-sm font-bold text-slate-300 hover:text-[#FF4D00] transition-colors">🎧 Voice</Link>
         <Link href="/my-matches" className="text-sm font-bold text-slate-300 hover:text-[#FF4D00] transition-colors">My Matches</Link>
+        <Link href="/leaderboard" className="text-sm font-bold text-slate-300 hover:text-[#FF4D00] transition-colors">🏆 Leaderboard</Link>
         <Link href="/challenges?tab=guilds" className="text-sm font-bold text-slate-300 hover:text-[#FF4D00] transition-colors">Guild Wars</Link>
         <Link href="/challenges?tab=vip" className="text-sm font-bold text-[#FFB800] hover:text-[#FF4D00] transition-colors">👑 VIP Pass</Link>
       </nav>
