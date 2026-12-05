@@ -135,38 +135,9 @@ export default function WalletPage() {
 
     setSubmitting(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Not authenticated');
-
-      // Immediate deduction from winning_balance
-      const newWinning = currentWinning - withdrawNum;
-      const { error: wallError } = await supabase
-        .from('wallets')
-        .update({ winning_balance: newWinning })
-        .eq('user_id', session.user.id);
-
-      if (wallError) throw wallError;
-
-      // Insert pending withdrawal record
-      const { error: withError } = await supabase.from('withdrawals').insert({
-        user_id: session.user.id,
-        amount: withdrawNum,
-        upi_id: profile.upi_id,
-        is_vip_priority: profile.is_vip || false,
-        status: 'pending',
-      });
-
-      if (withError) throw withError;
-
-      // Record transaction
-      await supabase.from('transactions').insert({
-        user_id: session.user.id,
-        type: 'withdrawal',
-        wallet_type: 'winning',
-        amount: withdrawNum,
-        status: 'pending',
-        description: `Withdrawal to ${profile.upi_id} (Processing)`,
-      });
+      const { data, error } = await supabase.rpc('request_withdrawal', { p_amount: withdrawNum });
+      if (error) throw error;
+      if (!data || data.success === false) throw new Error(data?.error || 'Withdrawal failed');
 
       alert(`Withdrawal request of ${withdrawNum} Coins submitted! Payout will be sent to your UPI ID: ${profile.upi_id}.`);
       setActiveTab('balances');
