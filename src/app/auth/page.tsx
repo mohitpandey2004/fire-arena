@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
 import { Flame, Eye, EyeOff, X } from 'lucide-react';
@@ -20,6 +20,13 @@ export default function AuthPage() {
   const [referralCode, setReferralCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    try {
+      const ref = new URLSearchParams(window.location.search).get('ref');
+      if (ref) setReferralCode(ref.slice(0, 20));
+    } catch {}
+  }, []);
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
