@@ -243,13 +243,13 @@ export default function ProfilePage() {
           { label: 'Wins', value: profile?.total_wins || 0, icon: Trophy, color: 'text-[#FFB800]' },
           { label: 'Kills', value: profile?.total_kills || 0, icon: Crosshair, color: 'text-red-400' },
         ].map((st) => (
-          <div key={st.label} className="bg-[#151A23] border border-white/5 rounded-3xl py-5 text-center">
+          <Link href="/my-matches" key={st.label} className="block bg-[#151A23] border border-white/5 rounded-3xl py-5 text-center active:scale-95 transition-transform">
             <span className={`w-10 h-10 rounded-xl bg-[#0B0E14] mx-auto flex items-center justify-center ${st.color}`}>
               <st.icon size={18} />
             </span>
             <div className="text-3xl font-black text-white mt-2">{st.value}</div>
             <div className="text-[11px] font-black uppercase tracking-wider text-slate-400">{st.label}</div>
-          </div>
+          </Link>
         ))}
       </div>
       <div className="bg-[#151A23] border border-white/5 rounded-2xl px-4 py-3 flex items-center justify-between">
