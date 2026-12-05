@@ -322,16 +322,6 @@ export default function HomePage() {
           </div>
         ))
       )}
-
-      {/* Floating WhatsApp Support Button */}
-      <a
-        href={whatsappUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-30 w-12 h-12 rounded-full bg-[#25D366] text-black flex items-center justify-center shadow-xl shadow-[#25D366]/30 hover:scale-105 transition-all"
-      >
-        <MessageCircle size={24} />
-      </a>
     </div>
   );
 }
