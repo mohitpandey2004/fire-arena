@@ -202,7 +202,7 @@ export default function WalletPage() {
         <div className="flex justify-between items-start mb-6">
           <div>
             <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">Total Available Balance</span>
-            <span className="text-3xl font-black text-white mt-1 block"><Coin s={22} />{totalBalance.toFixed(2)}</span>
+            <span className="text-3xl font-black whitespace-nowrap text-white mt-1 block"><Coin s={22} />{totalBalance.toFixed(2)}</span>
             
           </div>
           <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
@@ -214,17 +214,17 @@ export default function WalletPage() {
         <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10">
           <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-white/5">
             <span className="text-[10px] text-slate-400 uppercase font-bold block">Deposit Coins</span>
-            <span className="text-base font-black text-white mt-0.5 block"><Coin />{Number(wallet?.deposit_balance || 0).toFixed(2)}</span>
+            <span className="text-sm font-black whitespace-nowrap text-white mt-0.5 block"><Coin />{Number(wallet?.deposit_balance || 0).toFixed(2)}</span>
             <span className="text-[9px] text-slate-500 block mt-1">Match Joins Only</span>
           </div>
           <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-[#00E676]/30">
             <span className="text-[10px] text-[#00E676] uppercase font-bold block">Winning Coins</span>
-            <span className="text-base font-black text-[#00E676] mt-0.5 block"><Coin />{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
+            <span className="text-sm font-black whitespace-nowrap text-[#00E676] mt-0.5 block"><Coin />{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
             <span className="text-[9px] text-green-400/80 block mt-1">100% Withdrawable</span>
           </div>
           <div className="bg-[#0B0E14]/80 p-3 rounded-2xl border border-[#FFB800]/30">
             <span className="text-[10px] text-[#FFB800] uppercase font-bold block">Bonus Coins</span>
-            <span className="text-base font-black text-[#FFB800] mt-0.5 block"><Coin />{Number(wallet?.bonus_balance || 0).toFixed(2)}</span>
+            <span className="text-sm font-black whitespace-nowrap text-[#FFB800] mt-0.5 block"><Coin />{Number(wallet?.bonus_balance || 0).toFixed(2)}</span>
             <span className="text-[9px] text-amber-400/80 block mt-1">Usable in Matches</span>
           </div>
         </div>
@@ -410,7 +410,7 @@ export default function WalletPage() {
 
           <div className="bg-[#0B0E14] p-4 rounded-2xl border border-[#00E676]/20">
             <span className="text-[10px] text-slate-400 uppercase font-bold block">Withdrawable Winning Coins</span>
-            <span className="text-2xl font-black text-[#00E676] mt-1 block"><Coin s={20} />{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
+            <span className="text-2xl font-black whitespace-nowrap text-[#00E676] mt-1 block"><Coin s={20} />{Number(wallet?.winning_balance || 0).toFixed(2)}</span>
             <span className="text-[10px] text-slate-500 mt-1 block">Transferred directly to your saved UPI ID</span>
           </div>
 
