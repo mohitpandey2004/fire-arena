@@ -87,6 +87,17 @@ export default function MyMatchesPage() {
   const historyList = registrations.filter((r) => !isActive(r));
   const curTab = tab ?? (activeList.length > 0 || historyList.length === 0 ? 'active' : 'history');
   const shown = curTab === 'active' ? activeList : historyList;
+  const outcome = (reg: any): { label: string; cls: string } | null => {
+    const st = reg.tournaments?.status;
+    if (st === 'cancelled' || reg.status === 'refunded') return { label: '🚫 NOT HELD • REFUNDED', cls: 'bg-red-900/40 text-red-300 border border-red-500/30' };
+    if (reg.status === 'disqualified') return { label: '⛔ DISQUALIFIED', cls: 'bg-red-500/20 text-red-400 border border-red-500/40' };
+    if (st === 'completed' && reg.status === 'played') {
+      if (reg.placement_rank === 1) return { label: '🏆 WON', cls: 'bg-[#FFB800]/20 text-[#FFB800] border border-[#FFB800]/50' };
+      if (Number(reg.winning_cash_earned) > 0) return { label: '💰 PRIZE WON', cls: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' };
+      return { label: '✅ PLAYED', cls: 'bg-slate-500/20 text-slate-300 border border-white/10' };
+    }
+    return null;
+  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -137,11 +148,17 @@ export default function MyMatchesPage() {
                     </span>
                     <h3 className="text-lg font-bold text-white mt-1">{t?.title}</h3>
                   </div>
+                  {(() => {
+                    const oc = curTab === 'history' ? outcome(reg) : null;
+                    if (oc) return <span className={`px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider ${oc.cls}`}>{oc.label}</span>;
+                    return (
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
                     t?.status === 'live' ? 'bg-red-500/20 text-red-400 border border-red-500/40 animate-pulse' : t?.status === 'completed' ? 'bg-emerald-500/20 text-emerald-400' : t?.status === 'cancelled' ? 'bg-red-900/40 text-red-300' : 'bg-blue-500/20 text-blue-400'
                   }`}>
                     {t?.status === 'live' || t?.status === 'result_pending' ? '🔴 LIVE NOW' : t?.status === 'completed' ? '✅ COMPLETED' : t?.status === 'cancelled' ? '🚫 NOT HELD' : 'UPCOMING'}
                   </span>
+                    );
+                  })()}
                 </div>
 
                 {/* Room ID & Password Reveal Box */}
@@ -174,6 +191,17 @@ export default function MyMatchesPage() {
                 ) : (
                   <div className="bg-[#0B0E14] p-3 rounded-xl border border-white/5 text-xs text-slate-400 flex items-center gap-2">
                     <Clock size={14} className="text-[#FFB800]" /> Room ID aur Password tab dikhenge jab admin match ko Live karega.
+                  </div>
+                )}
+
+                {(t?.status === 'cancelled' || reg.status === 'refunded') && (
+                  <div className="bg-[#0B0E14] p-3 rounded-xl border border-white/5 text-xs text-slate-300 space-y-1">
+                    {Number(t?.entry_fee) > 0 ? (
+                      <div>Entry fee <strong className="text-[#00E676]"><Coin s={12} />{Number(t.entry_fee)}</strong> was refunded to your Deposit Coins.</div>
+                    ) : (
+                      <div>This match was not held. No entry fee was charged.</div>
+                    )}
+                    {t?.cancel_reason && <div className="text-slate-400">Reason: {t.cancel_reason}</div>}
                   </div>
                 )}
 
