@@ -1,6 +1,7 @@
 "use client";
 import { Coin } from '@/components/Coin';
 import { AdminNotifications } from '@/components/AdminNotifications';
+import { AdminStats } from '@/components/AdminStats';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
@@ -18,7 +19,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [notAdmin, setNotAdmin] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify'>('withdrawals');
+  const [activeTab, setActiveTab] = useState<'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify' | 'stats'>('withdrawals');
 
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
@@ -837,6 +838,7 @@ export default function AdminPage() {
           { id: 'bans', label: '🚫 UID Blacklist' },
           { id: 'content', label: '📄 Pages & Footer' },
           { id: 'notify', label: '🔔 Notifications' },
+          { id: 'stats', label: '📊 Stats' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -1360,6 +1362,7 @@ export default function AdminPage() {
       )}
 
       {activeTab === 'notify' && <AdminNotifications />}
+      {activeTab === 'stats' && <AdminStats />}
 
       {activeTab === 'content' && (
         <div className="max-w-2xl">
