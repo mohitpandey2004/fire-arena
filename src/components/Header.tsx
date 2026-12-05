@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import { getMe, clearMe } from '@/lib/userData';
 import { NotificationBell } from '@/components/NotificationBell';
-import { Flame, ShieldAlert, Wallet, LogIn, User, Coins } from 'lucide-react';
+import { ShieldAlert, Wallet, LogIn, User, Coins } from 'lucide-react';
 
 export function Header() {
   const [user, setUser] = useState<any>(null);
@@ -50,9 +50,8 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 bg-[#0B0E14] border-b border-white/5 px-3 lg:px-8 py-3 flex items-center justify-between max-w-7xl mx-auto w-full">
       <Link href="/" className="flex items-center gap-2">
-        <div className="w-8 h-8 lg:w-9 lg:h-9 rounded-xl bg-gradient-to-br from-[#FF4D00] to-[#FFB800] flex items-center justify-center shadow-lg shadow-[#FF4D00]/25">
-          <Flame className="w-5 h-5 text-black fill-black" />
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icons/icon-192x192.png" alt="Fire Arena" className="w-8 h-8 lg:w-9 lg:h-9 rounded-xl object-cover shadow-lg shadow-[#FF4D00]/25" />
         <div>
           <span className="font-black italic tracking-wider text-base lg:text-lg text-white">FIRE</span>
           <span className="font-black italic tracking-wider text-base lg:text-lg text-[#FF4D00] ml-1">ARENA</span>
