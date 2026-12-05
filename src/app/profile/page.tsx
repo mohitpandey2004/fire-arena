@@ -134,7 +134,7 @@ export default function ProfilePage() {
       setEditOpen(false);
     } catch (err: any) {
       const m = String(err?.message || 'Could not save. Please try again.');
-      setFormError(m.includes('blacklist') || m.includes('banned') ? 'This UID is not allowed.' : m.includes('duplicate') || m.includes('unique') ? 'This UID is already used by another account.' : m);
+      setFormError(m.includes('profiles_upi_unique') ? 'This UPI ID is already linked to another account.' : m.includes('blacklist') || m.includes('banned') ? 'This UID is not allowed.' : m.includes('duplicate') || m.includes('unique') ? 'This UID is already used by another account.' : m);
     } finally {
       setSaving(false);
     }
