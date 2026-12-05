@@ -7,6 +7,7 @@ import { Coin } from '@/components/Coin';
 export default function MyMatchesPage() {
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<'active' | 'history' | null>(null);
   const [creds, setCreds] = useState<{ [tid: string]: { room_id: string; room_password: string } }>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showDispute, setShowDispute] = useState(false);
@@ -81,16 +82,27 @@ export default function MyMatchesPage() {
   const sumWins = played.filter((r) => r.placement_rank === 1).length;
   const sumKills = played.reduce((a, r) => a + (Number(r.kills) || 0), 0);
   const sumCoins = played.reduce((a, r) => a + (Number(r.winning_cash_earned) || 0), 0);
+  const isActive = (r: any) => ['upcoming', 'live', 'result_pending'].includes(r.tournaments?.status);
+  const activeList = registrations.filter(isActive);
+  const historyList = registrations.filter((r) => !isActive(r));
+  const curTab = tab ?? (activeList.length > 0 || historyList.length === 0 ? 'active' : 'history');
+  const shown = curTab === 'active' ? activeList : historyList;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-black italic text-white uppercase tracking-wider flex items-center gap-2">
-          <Trophy className="text-[#FFB800]" /> My Registered Matches
+          <Trophy className="text-[#FFB800]" /> My Matches
         </h1>
       </div>
 
-      {played.length > 0 && (
+      <div className="grid grid-cols-2 gap-2 bg-[#151A23] border border-white/5 rounded-2xl p-1">
+        {([['active', `Active (${activeList.length})`], ['history', `History (${historyList.length})`]] as const).map(([k, label]) => (
+          <button key={k} onClick={() => setTab(k)} className={`py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${curTab === k ? 'bg-[#FF4D00] text-black' : 'text-slate-400'}`}>{label}</button>
+        ))}
+      </div>
+
+      {curTab === 'history' && played.length > 0 && (
         <div className="grid grid-cols-4 gap-2">
           {[
             { l: 'Played', v: played.length },
@@ -106,13 +118,13 @@ export default function MyMatchesPage() {
         </div>
       )}
 
-      {registrations.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="bg-[#151A23] p-10 rounded-3xl border border-white/5 text-center text-slate-400">
-          <p>You have not joined any tournaments yet.</p>
+          <p>{curTab === 'active' ? 'No upcoming or live matches. Join one from Home!' : 'No past matches yet. Your results will show here.'}</p>
         </div>
       ) : (
         <div className="space-y-4">
-          {registrations.map((reg) => {
+          {shown.map((reg) => {
             const t = reg.tournaments;
             const rc = creds[reg.tournament_id];
             const hasRoomCreds = !!(rc?.room_id && rc?.room_password && (t?.status === 'live' || t?.status === 'upcoming'));
