@@ -18,34 +18,53 @@ export default function MyMatchesPage() {
   const [description, setDescription] = useState('');
   const [submittingDispute, setSubmittingDispute] = useState(false);
 
+  const PAGE = 30;
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [uid, setUid] = useState<string | null>(null);
+
+  const fetchPage = async (userId: string, offset: number) => {
+    const { data } = await supabase
+      .from('tournament_registrations')
+      .select('*, tournaments(*)')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + PAGE - 1);
+    const rows = data || [];
+    setHasMore(rows.length === PAGE);
+    if (rows.length > 0) {
+      setRegistrations((prev) => (offset === 0 ? rows : [...prev, ...rows]));
+      // Room credentials: database only returns them for matches this player joined
+      const ids = rows.map((r: any) => r.tournament_id);
+      const { data: rc } = await supabase
+        .from('tournament_room_credentials')
+        .select('tournament_id, room_id, room_password')
+        .in('tournament_id', ids);
+      const m: { [tid: string]: any } = {};
+      (rc || []).forEach((r: any) => { m[r.tournament_id] = r; });
+      setCreds((prev) => ({ ...prev, ...m }));
+    }
+  };
+
   useEffect(() => {
     async function loadMatches() {
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
-        const { data } = await supabase
-          .from('tournament_registrations')
-          .select('*, tournaments(*)')
-          .eq('user_id', session.user.id)
-          .order('created_at', { ascending: false });
-        if (data) {
-          setRegistrations(data);
-          // Room credentials: database only returns them for matches this player joined
-          const ids = data.map((r: any) => r.tournament_id);
-          if (ids.length > 0) {
-            const { data: rc } = await supabase
-              .from('tournament_room_credentials')
-              .select('tournament_id, room_id, room_password')
-              .in('tournament_id', ids);
-            const m: { [tid: string]: any } = {};
-            (rc || []).forEach((r: any) => { m[r.tournament_id] = r; });
-            setCreds(m);
-          }
-        }
+        setUid(session.user.id);
+        await fetchPage(session.user.id, 0);
       }
       setLoading(false);
     }
     loadMatches();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadMore = async () => {
+    if (!uid || loadingMore) return;
+    setLoadingMore(true);
+    await fetchPage(uid, registrations.length);
+    setLoadingMore(false);
+  };
 
   const copyCreds = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -236,6 +255,16 @@ export default function MyMatchesPage() {
             );
           })}
         </div>
+      )}
+
+      {hasMore && (
+        <button
+          onClick={loadMore}
+          disabled={loadingMore}
+          className="w-full py-3 rounded-2xl bg-[#151A23] border border-white/10 text-sm font-black text-slate-300 disabled:opacity-60"
+        >
+          {loadingMore ? 'Loading...' : 'Load more matches'}
+        </button>
       )}
 
       {/* Hacker Dispute Modal */}
