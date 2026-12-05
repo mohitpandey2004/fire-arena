@@ -50,12 +50,12 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 bg-[#0B0E14] border-b border-white/5 px-3 lg:px-8 py-3 flex items-center justify-between max-w-7xl mx-auto w-full">
-      <Link href="/" className="flex items-center gap-2">
+      <Link href="/" className="flex items-center gap-1.5 shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/icon-192x192.png" alt="Fire Arena" className="w-8 h-8 lg:w-9 lg:h-9 rounded-xl object-cover shadow-lg shadow-[#FF4D00]/25" />
         <div>
-          <span className="font-black italic tracking-wider text-base lg:text-lg text-white">FIRE</span>
-          <span className="font-black italic tracking-wider text-base lg:text-lg text-[#FF4D00] ml-1">ARENA</span>
+          <span className="font-black italic tracking-wider text-sm sm:text-base lg:text-lg text-white">FIRE</span>
+          <span className="font-black italic tracking-wider text-sm sm:text-base lg:text-lg text-[#FF4D00] ml-1">ARENA</span>
         </div>
       </Link>
 
@@ -89,7 +89,7 @@ export function Header() {
             <Link href="/wallet" className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#151A23] border border-[#FFB800]/40 hover:border-[#FFB800] transition-colors shadow-inner">
               <Wallet size={14} className="text-[#FFB800] hidden sm:block" />
               <span className="text-xs font-black text-[#FFB800] flex items-center gap-0.5"><Coins size={12} />{totalBalance.toFixed(0)}</span>
-              <span className="text-[10px] font-black text-white bg-[#FF4D00] rounded-full w-4 h-4 flex items-center justify-center ml-0.5">+</span>
+              <span className="text-[10px] font-black text-white bg-[#FF4D00] rounded-full w-4 h-4 hidden sm:flex items-center justify-center ml-0.5">+</span>
             </Link>
 
             <NotificationBell />
