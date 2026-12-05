@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Trophy, Copy, Check, ShieldAlert, Clock, AlertTriangle, X } from 'lucide-react';
+import { Coin } from '@/components/Coin';
 
 export default function MyMatchesPage() {
   const [registrations, setRegistrations] = useState<any[]>([]);
@@ -76,6 +77,11 @@ export default function MyMatchesPage() {
 
   if (loading) return <div className="text-center py-12 text-slate-400">Loading your registered tournaments...</div>;
 
+  const played = registrations.filter((r) => r.status === 'played');
+  const sumWins = played.filter((r) => r.placement_rank === 1).length;
+  const sumKills = played.reduce((a, r) => a + (Number(r.kills) || 0), 0);
+  const sumCoins = played.reduce((a, r) => a + (Number(r.winning_cash_earned) || 0), 0);
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
@@ -83,6 +89,22 @@ export default function MyMatchesPage() {
           <Trophy className="text-[#FFB800]" /> My Registered Matches
         </h1>
       </div>
+
+      {played.length > 0 && (
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { l: 'Played', v: played.length },
+            { l: 'Wins', v: sumWins },
+            { l: 'Kills', v: sumKills },
+            { l: 'Won', v: sumCoins, coin: true },
+          ].map((x) => (
+            <div key={x.l} className="bg-[#151A23] border border-white/5 rounded-2xl py-3 text-center">
+              <div className="text-lg font-black text-white whitespace-nowrap">{x.coin && <Coin s={14} />}{x.v}</div>
+              <div className="text-[10px] font-black uppercase text-slate-500">{x.l}</div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {registrations.length === 0 ? (
         <div className="bg-[#151A23] p-10 rounded-3xl border border-white/5 text-center text-slate-400">
@@ -143,6 +165,23 @@ export default function MyMatchesPage() {
                   </div>
                 )}
 
+                {t?.status === 'completed' && reg.status === 'played' && (
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="bg-[#0B0E14] rounded-xl py-2">
+                      <div className="text-base font-black text-[#FFB800]">{reg.placement_rank ? `#${reg.placement_rank}` : '-'}</div>
+                      <div className="text-[10px] font-black uppercase text-slate-500">Rank</div>
+                    </div>
+                    <div className="bg-[#0B0E14] rounded-xl py-2">
+                      <div className="text-base font-black text-white">{reg.kills || 0}</div>
+                      <div className="text-[10px] font-black uppercase text-slate-500">Kills</div>
+                    </div>
+                    <div className="bg-[#0B0E14] rounded-xl py-2">
+                      <div className="text-base font-black text-[#00E676] whitespace-nowrap"><Coin s={14} />{Number(reg.winning_cash_earned || 0)}</div>
+                      <div className="text-[10px] font-black uppercase text-slate-500">Won</div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Footer Controls */}
                 <div className="flex items-center justify-between pt-2 border-t border-white/5">
                   <span className="text-xs text-slate-400">Your Slot: <strong className="text-white">#{reg.slot_number}</strong></span>
@@ -161,7 +200,7 @@ export default function MyMatchesPage() {
 
       {/* Hacker Dispute Modal */}
       {showDispute && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
           <form onSubmit={submitDispute} className="bg-[#151A23] border border-red-500/30 rounded-3xl p-6 max-w-md w-full space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-base font-bold text-red-400 uppercase flex items-center gap-2">
