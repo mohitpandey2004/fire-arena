@@ -145,11 +145,23 @@ export default function ProfilePage() {
     router.push('/auth');
   };
 
-  const copyReferral = () => {
-    if (profile?.referral_code) {
-      navigator.clipboard.writeText(`Join ${cfg.brand_name || 'Fire Arena'} using my code: ${profile.referral_code} and get 10 free Coins on signup! ${window.location.origin}/auth?ref=${profile.referral_code}`);
+  const copyReferral = async () => {
+    if (!profile?.referral_code) return;
+    const msg = `Join ${cfg.brand_name || 'Fire Arena'} with my code ${profile.referral_code} and get 10 free Coins on signup! ${window.location.origin}/auth?ref=${profile.referral_code}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text: msg });
+        return;
+      }
+    } catch {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(msg);
       setCopiedRef(true);
       setTimeout(() => setCopiedRef(false), 2000);
+    } catch {
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
     }
   };
 
