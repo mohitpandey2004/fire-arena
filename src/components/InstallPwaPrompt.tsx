@@ -1,31 +1,13 @@
 "use client";
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Download, X } from 'lucide-react';
+import { usePwa } from '@/lib/pwa';
 
 export function InstallPwaPrompt() {
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [showPrompt, setShowPrompt] = useState(false);
+  const pwa = usePwa();
+  const [hidden, setHidden] = useState(false);
 
-  useEffect(() => {
-    const handler = (e: any) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-      setShowPrompt(true);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
-
-  const handleInstall = async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setShowPrompt(false);
-    }
-  };
-
-  if (!showPrompt) return null;
+  if (hidden || pwa.standalone || !pwa.canPrompt) return null;
 
   return (
     <div className="fixed bottom-20 left-4 right-4 lg:bottom-6 lg:right-6 lg:left-auto lg:w-96 z-50 p-4 bg-[#151A23] border border-[#FF4D00]/40 rounded-2xl shadow-2xl flex items-center justify-between">
@@ -38,10 +20,10 @@ export function InstallPwaPrompt() {
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <button onClick={handleInstall} className="px-3 py-1.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-1 shadow-lg shadow-[#FF4D00]/25">
+        <button onClick={async () => { const ok = await pwa.install(); if (ok) setHidden(true); }} className="px-3 py-1.5 bg-[#FF4D00] hover:bg-[#FF5500] text-black font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-1 shadow-lg shadow-[#FF4D00]/25">
           <Download size={13} /> Install
         </button>
-        <button onClick={() => setShowPrompt(false)} className="p-1.5 text-slate-400 hover:text-white">
+        <button onClick={() => setHidden(true)} className="p-1.5 text-slate-400 hover:text-white">
           <X size={16} />
         </button>
       </div>
