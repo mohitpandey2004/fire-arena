@@ -12,6 +12,10 @@ export const metadata: Metadata = {
   title: 'FIRE ARENA - Free Fire Esports Tournaments & PvP',
   description: 'Join Solo, Duo, Squad Tournaments, 1v1 PvP Challenges & Win Coins',
   manifest: '/manifest.json',
+  icons: {
+    icon: [{ url: '/icons/favicon-48.png', sizes: '48x48', type: 'image/png' }, { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' }],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
+  },
   themeColor: '#FF4D00',
   viewport: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0',
 };
