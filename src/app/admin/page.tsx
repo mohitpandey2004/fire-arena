@@ -803,32 +803,32 @@ export default function AdminPage() {
         )}
       </div>
 
-      {/* Metrics Row */}
+      {/* Metrics Row (tap a card to open that section) */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
-          <span className="text-[10px] text-slate-400 uppercase font-bold block">Pending Withdrawals</span>
-          <span className="text-xl font-black text-[#FFB800] mt-1 block">
-            {pendingWithdrawalsCount} Requests
-          </span>
-        </div>
-        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
-          <span className="text-[10px] text-slate-400 uppercase font-bold block">Pending Deposits</span>
-          <span className="text-xl font-black text-[#00E676] mt-1 block">
-            {pendingDepositsCount} Requests
-          </span>
-        </div>
-        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
-          <span className="text-[10px] text-slate-400 uppercase font-bold block">Active Tournaments</span>
-          <span className="text-xl font-black text-white mt-1 block">{tournaments.length}</span>
-        </div>
-        <div className="bg-[#151A23] border border-white/5 rounded-2xl p-4 text-center">
-          <span className="text-[10px] text-slate-400 uppercase font-bold block">Registered Players</span>
-          <span className="text-xl font-black text-[#FF4D00] mt-1 block">{players.length}</span>
-        </div>
+        {[
+          { tab: 'withdrawals', label: 'Pending Withdrawals', value: pendingWithdrawalsCount, color: 'text-[#FFB800]', hot: pendingWithdrawalsCount > 0 },
+          { tab: 'deposits', label: 'Pending Deposits', value: pendingDepositsCount, color: 'text-[#00E676]', hot: pendingDepositsCount > 0 },
+          { tab: 'tournaments', label: 'Active Matches', value: tournaments.filter((t) => ['upcoming', 'live', 'result_pending'].includes(t.status)).length, color: 'text-white', hot: tournaments.some((t) => t.status === 'live' || t.status === 'result_pending') },
+          { tab: 'players', label: 'Players', value: players.length, color: 'text-[#FF4D00]', hot: false },
+        ].map((m) => (
+          <button
+            key={m.tab}
+            type="button"
+            onClick={() => {
+              setActiveTab(m.tab as any);
+              setTimeout(() => document.getElementById('admin-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+            }}
+            className={`bg-[#151A23] border rounded-2xl p-4 text-center active:scale-95 transition-transform ${m.hot ? 'border-[#FF4D00]/60' : 'border-white/5'} ${activeTab === m.tab ? 'ring-1 ring-[#FF4D00]' : ''}`}
+          >
+            <span className="text-[10px] text-slate-400 uppercase font-bold block">{m.label}</span>
+            <span className={`text-2xl font-black mt-1 block ${m.color}`}>{m.value}</span>
+            <span className="text-[10px] text-slate-500 block mt-0.5">Tap to open</span>
+          </button>
+        ))}
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-white/10 pb-2 overflow-x-auto">
+      <div id="admin-tabs" className="flex items-center gap-2 border-b border-white/10 pb-2 overflow-x-auto scroll-mt-20">
         {[
           { id: 'withdrawals', label: `💸 Withdrawals & Payouts (${pendingWithdrawalsCount})` },
           { id: 'deposits', label: `💳 UPI Deposits (${pendingDepositsCount})` },
