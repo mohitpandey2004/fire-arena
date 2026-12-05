@@ -324,6 +324,18 @@ export default function TournamentDetailPage() {
           </div>
 
           <div className="divide-y divide-white/5 text-sm">
+            {Array.isArray(tournament.prize_distribution) && tournament.prize_distribution.length > 0 ? (
+              (tournament.prize_distribution as number[]).map((amt, i) => Number(amt) > 0 && (
+                <div key={i} className="flex justify-between py-2.5 items-center">
+                  <span className="text-slate-300 flex items-center gap-2">
+                    <span className="text-base">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '🏅'}</span>
+                    Rank #{i + 1}{i === 0 ? ' (Booyah Champion)' : i === 1 ? ' (Runner Up)' : ''}
+                  </span>
+                  <span className={i === 0 ? 'font-black text-[#FFB800] text-base' : 'font-bold text-white'}><Coin />{Number(amt)}</span>
+                </div>
+              ))
+            ) : (
+              <>
             <div className="flex justify-between py-2.5 items-center">
               <span className="text-slate-300 flex items-center gap-2">
                 <span className="text-base">🥇</span> Rank #1 (Booyah Champion)
@@ -345,6 +357,8 @@ export default function TournamentDetailPage() {
                 </span>
                 <span className="font-bold text-white"><Coin />{rank3Prize}</span>
               </div>
+            )}
+              </>
             )}
             <div className="flex justify-between py-2.5 items-center">
               <span className="text-slate-300 flex items-center gap-2">
