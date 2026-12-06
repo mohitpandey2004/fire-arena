@@ -19,6 +19,8 @@ import { AdminMoney } from '@/components/admin/AdminMoney';
 import { AdminPlayers } from '@/components/admin/AdminPlayers';
 import { AdminReports } from '@/components/admin/AdminReports';
 import { AdminEarnings } from '@/components/admin/AdminEarnings';
+import { AdminFlags } from '@/components/admin/AdminFlags';
+import { AdminLog } from '@/components/admin/AdminLog';
 
 export default function AdminPage() {
   const router = useRouter();
@@ -26,7 +28,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [notAdmin, setNotAdmin] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'home' | 'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify' | 'stats' | 'reports' | 'earnings'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify' | 'stats' | 'reports' | 'earnings' | 'flags' | 'log'>('home');
   const [matchQuery, setMatchQuery] = useState('');
   const section: AdminSection =
     activeTab === 'home' ? 'home'
@@ -861,6 +863,8 @@ export default function AdminPage() {
           {[
             { id: 'settings', label: 'Settings' },
             { id: 'earnings', label: 'Earnings' },
+            { id: 'flags', label: 'Flags' },
+            { id: 'log', label: 'Log' },
             { id: 'reports', label: 'Reports' },
             { id: 'notify', label: 'Notifications' },
             { id: 'stats', label: 'Stats' },
@@ -1015,6 +1019,8 @@ export default function AdminPage() {
         </div>
       )}
 
+      {activeTab === 'flags' && <AdminFlags />}
+      {activeTab === 'log' && <AdminLog />}
       {activeTab === 'earnings' && <AdminEarnings />}
       {activeTab === 'reports' && <AdminReports />}
       {activeTab === 'notify' && <AdminNotifications />}
