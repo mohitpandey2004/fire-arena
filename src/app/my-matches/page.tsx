@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Trophy, Copy, Check, ShieldAlert, Clock, AlertTriangle, X, Share2 } from 'lucide-react';
-import { shareResultCard } from '@/lib/shareCard';
+import { makeResultCard, shareBlob } from '@/lib/shareCard';
 import { Coin } from '@/components/Coin';
 
 export default function MyMatchesPage() {
@@ -11,6 +11,27 @@ export default function MyMatchesPage() {
   const [tab, setTab] = useState<'active' | 'history' | null>(null);
   const [creds, setCreds] = useState<{ [tid: string]: { room_id: string; room_password: string } }>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [card, setCard] = useState<{ url: string; blob: Blob; won: number } | null>(null);
+  const [cardBusy, setCardBusy] = useState(false);
+  const openCard = async (t: any, reg: any) => {
+    setCardBusy(true);
+    try {
+      const won = Number(reg.winning_cash_earned || 0);
+      const blob = await makeResultCard({ title: t.title, matchCode: t.match_code, rank: reg.placement_rank, kills: reg.kills || 0, won });
+      if (!blob) throw new Error('Card nahi ban paya');
+      setCard({ url: URL.createObjectURL(blob), blob, won });
+    } catch (e: any) {
+      alert(e?.message || 'Card nahi ban paya');
+    }
+    setCardBusy(false);
+  };
+  const doShare = async () => {
+    if (!card) return;
+    try {
+      const ok = await shareBlob(card.blob, `Fire Arena par maine ${card.won > 0 ? `${card.won} coins jeete!` : 'match khela!'} ${window.location.origin}`);
+      if (!ok) alert('Share is phone par nahi chal raha. Photo ko dabake rakho aur "Save image" karo.');
+    } catch {}
+  };
   const [showDispute, setShowDispute] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<any>(null);
   const [accusedIgn, setAccusedIgn] = useState('');
@@ -209,11 +230,11 @@ export default function MyMatchesPage() {
                       </button>
                     </div>
                   </div>
-                ) : (
+                ) : (t?.status === 'upcoming' || t?.status === 'live' || t?.status === 'result_pending') ? (
                   <div className="bg-[#0B0E14] p-3 rounded-xl border border-white/5 text-xs text-slate-400 flex items-center gap-2">
                     <Clock size={14} className="text-[#FFB800]" /> Room ID aur Password tab dikhenge jab admin match ko Live karega.
                   </div>
-                )}
+                ) : null}
 
                 {(t?.status === 'cancelled' || reg.status === 'refunded') && (
                   <div className="bg-[#0B0E14] p-3 rounded-xl border border-white/5 text-xs text-slate-300 space-y-1">
@@ -245,10 +266,11 @@ export default function MyMatchesPage() {
 
                 {t?.status === 'completed' && reg.status === 'played' && (
                   <button
-                    onClick={() => shareResultCard({ title: t.title, matchCode: t.match_code, rank: reg.placement_rank, kills: reg.kills || 0, won: Number(reg.winning_cash_earned || 0) })}
+                    onClick={() => openCard(t, reg)}
+                    disabled={cardBusy}
                     className="w-full py-2.5 bg-[#FF4D00]/10 border border-[#FF4D00]/30 text-[#FF4D00] rounded-xl text-xs font-black uppercase flex items-center justify-center gap-1.5"
                   >
-                    <Share2 size={14} /> Share Result
+                    <Share2 size={14} /> {cardBusy ? 'Ban raha hai...' : 'Share Result'}
                   </button>
                 )}
 
@@ -276,6 +298,20 @@ export default function MyMatchesPage() {
         >
           {loadingMore ? 'Loading...' : 'Load more matches'}
         </button>
+      )}
+
+      {card && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => { URL.revokeObjectURL(card.url); setCard(null); }}>
+          <div className="bg-[#151A23] border border-white/10 rounded-3xl p-4 w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
+            <img src={card.url} alt="Result card" className="w-full rounded-2xl" />
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={doShare} className="py-3 bg-[#FF4D00] text-black font-black text-xs uppercase rounded-xl flex items-center justify-center gap-1.5"><Share2 size={14} /> Share</button>
+              <a href={card.url} download="fire-arena-result.png" className="py-3 bg-white/10 text-white font-black text-xs uppercase rounded-xl text-center">Download</a>
+            </div>
+            <p className="text-[10px] text-slate-500 text-center">Share na chale to photo ko dabake rakho aur Save image karo.</p>
+            <button onClick={() => { URL.revokeObjectURL(card.url); setCard(null); }} className="w-full py-2 text-slate-400 text-xs font-bold">Close</button>
+          </div>
+        </div>
       )}
 
       {/* Hacker Dispute Modal */}
