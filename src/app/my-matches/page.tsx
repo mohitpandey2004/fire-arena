@@ -166,6 +166,7 @@ export default function MyMatchesPage() {
                       {t?.map_name} • {t?.game_mode}
                     </span>
                     <h3 className="text-lg font-bold text-white mt-1">{t?.title}</h3>
+                    {t?.match_code && <p className="text-[11px] font-black text-slate-400 mt-0.5">Match ID: <span className="text-[#FF4D00]">{t.match_code}</span></p>}
                   </div>
                   {(() => {
                     const oc = curTab === 'history' ? outcome(reg) : null;
@@ -278,6 +279,9 @@ export default function MyMatchesPage() {
               <button type="button" onClick={() => setShowDispute(false)} className="text-slate-400 hover:text-white"><X size={18} /></button>
             </div>
 
+            {selectedMatch?.match_code && (
+              <p className="text-xs text-slate-400">Match ID: <span className="font-black text-[#FF4D00]">{selectedMatch.match_code}</span> ({selectedMatch.title})</p>
+            )}
             <div>
               <label className="text-xs text-slate-300 font-bold block mb-1">Accused Player IGN</label>
               <input
