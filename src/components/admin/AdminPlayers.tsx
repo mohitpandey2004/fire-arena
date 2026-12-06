@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Edit2, Crown, X } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
+import { AdminPlayerHistory } from '@/components/admin/AdminPlayerHistory';
 import { Coin } from '@/components/Coin';
 
 export function AdminPlayers({
@@ -13,6 +14,7 @@ export function AdminPlayers({
 }) {
   const [count, setCount] = useState(20);
   const [vipFor, setVipFor] = useState<any>(null);
+  const [histFor, setHistFor] = useState<any>(null);
   const [info, setInfo] = useState<any>(null);
   const [tier, setTier] = useState('gold');
   const [busy, setBusy] = useState(false);
@@ -52,10 +54,13 @@ export function AdminPlayers({
                 <p className="text-[11px] text-slate-400 font-mono">UID {p.free_fire_uid || 'Not set'}</p>
                 <p className="text-[10px] text-slate-500 truncate">{p.email}</p>
               </div>
-              <button onClick={() => openVip(p)} className="px-3 py-2 bg-[#FFB800]/10 text-[#FFB800] rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0">
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button onClick={() => setHistFor(p)} className="py-2.5 bg-white/5 text-slate-200 rounded-xl text-[11px] font-bold">History</button>
+              <button onClick={() => openVip(p)} className="py-2.5 justify-center bg-[#FFB800]/10 text-[#FFB800] rounded-xl text-[11px] font-bold flex items-center gap-1">
                 <Crown size={12} /> VIP
               </button>
-              <button onClick={() => onEditCoins(p)} className="px-3 py-2 bg-white/5 text-white rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0">
+              <button onClick={() => onEditCoins(p)} className="py-2.5 justify-center bg-white/5 text-white rounded-xl text-[11px] font-bold flex items-center gap-1">
                 <Edit2 size={12} className="text-[#FF4D00]" /> Coins
               </button>
             </div>
@@ -67,6 +72,7 @@ export function AdminPlayers({
           </div>
         );
       })}
+      {histFor && <AdminPlayerHistory player={histFor} onClose={() => setHistFor(null)} />}
       {vipFor && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
           <div className="bg-[#151A23] border border-white/10 rounded-3xl p-5 w-full max-w-md space-y-3">
