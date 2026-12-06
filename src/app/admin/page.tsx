@@ -12,6 +12,9 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import AdminContentManager from '@/components/AdminContentManager';
+import { AdminNav, AdminSection } from '@/components/admin/AdminNav';
+import { AdminHome } from '@/components/admin/AdminHome';
+import { AdminMatches } from '@/components/admin/AdminMatches';
 
 export default function AdminPage() {
   const router = useRouter();
@@ -19,7 +22,20 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [notAdmin, setNotAdmin] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify' | 'stats'>('withdrawals');
+  const [activeTab, setActiveTab] = useState<'home' | 'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify' | 'stats'>('home');
+  const [matchQuery, setMatchQuery] = useState('');
+  const section: AdminSection =
+    activeTab === 'home' ? 'home'
+    : activeTab === 'withdrawals' || activeTab === 'deposits' ? 'money'
+    : activeTab === 'tournaments' ? 'matches'
+    : activeTab === 'players' ? 'players' : 'more';
+  const goSection = (s: AdminSection) => {
+    if (s === 'home') setActiveTab('home');
+    else if (s === 'money') setActiveTab(section === 'money' ? activeTab : 'withdrawals');
+    else if (s === 'matches') { setMatchQuery(''); setActiveTab('tournaments'); }
+    else if (s === 'players') setActiveTab('players');
+    else setActiveTab(section === 'more' ? activeTab : 'settings');
+  };
 
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
@@ -408,32 +424,25 @@ export default function AdminPage() {
   };
 
   const handleDeleteTournament = async (t: any) => {
+    const done = ['completed', 'cancelled'].includes(t.status);
+    const msg = done
+      ? `"${t.title}" (${t.match_code}) pehle se Archive me hai. Player history safe rehti hai, ye delete nahi hoga. OK?`
+      : `"${t.title}" (${t.match_code}) hatana hai?\n\nAgar koi player join nahi hai -> match delete ho jayega.\nAgar players join hain -> sabko refund hoga aur match Archive me jayega.`;
+    if (done) { alert(msg); return; }
+    if (!confirm(msg)) return;
     try {
-      const { count } = await supabase
-        .from('tournament_registrations')
-        .select('id', { count: 'exact', head: true })
-        .eq('tournament_id', t.id);
-      const regCount = count || 0;
-      const isOpen = t.status === 'upcoming' || t.status === 'live' || t.status === 'result_pending';
-
-      if (isOpen && regCount > 0) {
-        alert(`This match has ${regCount} registered team(s) who already paid. Use "Cancel & Refund" first, then delete.`);
-        return;
-      }
-      if (!confirm(`Delete "${t.title}" permanently?${regCount > 0 ? ` Its ${regCount} registration record(s) will also be removed.` : ''}`)) return;
-
-      const { data: removed, error } = await supabase
-        .from('tournaments')
-        .delete()
-        .eq('id', t.id)
-        .select('id');
+      const { data, error } = await supabase.rpc('admin_remove_tournament', {
+        p_tournament_id: t.id,
+        p_reason: 'Match removed by admin',
+      });
       if (error) throw error;
-      if (!removed || removed.length === 0) throw new Error('Delete was blocked. Please make sure you are logged in as admin.');
-
-      alert('🗑️ Tournament deleted.');
+      if (data && data.success === false) throw new Error(data.error);
+      if (data?.action === 'deleted') alert('🗑️ Match delete ho gaya.');
+      else if (data?.action === 'cancelled_refunded') alert(`↩️ ${data.refunded} player(s) ko refund mil gaya. Match Archive me hai.`);
+      else alert('📦 Match Archive me hai.');
       loadAdminData();
     } catch (err: any) {
-      alert(err.message || 'Failed to delete tournament');
+      alert(err.message || 'Failed to remove match');
     }
   };
 
@@ -789,92 +798,78 @@ export default function AdminPage() {
   if (!isAdmin) return null;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto space-y-5 pb-28">
       {/* Header */}
-      <div className="bg-[#151A23] border border-white/10 rounded-3xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <span className="text-[10px] font-black uppercase text-[#FF4D00] bg-[#FF4D00]/10 border border-[#FF4D00]/20 px-2 py-0.5 rounded">
-            Super Admin Control
-          </span>
-          <h1 className="text-2xl font-black text-white uppercase mt-1">Fire Arena Admin Center</h1>
-          <p className="text-xs text-slate-400">Manage Matches, Payouts, Deposits, Coins & Settings</p>
+          <span className="text-[10px] font-black uppercase text-[#FF4D00]">Fire Arena</span>
+          <h1 className="text-xl font-black text-white uppercase leading-tight">Admin Center</h1>
         </div>
-
-        <button
-          onClick={openNewTournament}
-          className="px-5 py-3 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] hover:brightness-110 text-black font-black text-xs uppercase tracking-wider rounded-2xl shadow-xl shadow-[#FF4D00]/25 transition-all flex items-center gap-2"
-        >
-          <Plus size={16} /> Create Tournament
+        <button onClick={loadAdminData} className="p-2.5 bg-[#151A23] border border-white/10 rounded-xl text-slate-300 active:scale-95" aria-label="Refresh">
+          <RefreshCw size={16} />
         </button>
       </div>
 
-      {/* Global Player Search Bar */}
-      <div className="bg-[#151A23] border border-white/10 rounded-2xl p-3 flex items-center gap-3">
-        <Search size={18} className="text-[#FF4D00] shrink-0 ml-2" />
-        <input
-          type="text"
-          value={playerSearch}
-          onChange={(e) => setPlayerSearch(e.target.value)}
-          placeholder="Search any player by Free Fire UID (e.g. 64839929), In-Game Name, or Email..."
-          className="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none"
+      {/* Sub menu for Money / More */}
+      {section === 'money' && (
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            { id: 'withdrawals', label: `Withdrawals (${pendingWithdrawalsCount})` },
+            { id: 'deposits', label: `Deposits (${pendingDepositsCount})` },
+          ].map((s) => (
+            <button key={s.id} onClick={() => setActiveTab(s.id as any)}
+              className={`py-2.5 rounded-xl text-[11px] font-black uppercase border ${activeTab === s.id ? 'bg-[#FF4D00] text-black border-[#FF4D00]' : 'bg-[#151A23] text-slate-400 border-white/5'}`}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {section === 'more' && (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {[
+            { id: 'settings', label: 'Settings' },
+            { id: 'notify', label: 'Notifications' },
+            { id: 'stats', label: 'Stats' },
+            { id: 'bans', label: 'UID Ban' },
+            { id: 'content', label: 'Pages' },
+          ].map((s) => (
+            <button key={s.id} onClick={() => setActiveTab(s.id as any)}
+              className={`px-4 py-2.5 rounded-xl text-[11px] font-black uppercase border shrink-0 ${activeTab === s.id ? 'bg-[#FF4D00] text-black border-[#FF4D00]' : 'bg-[#151A23] text-slate-400 border-white/5'}`}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {section === 'players' && (
+        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-3 flex items-center gap-3">
+          <Search size={16} className="text-[#FF4D00] shrink-0 ml-1" />
+          <input
+            type="text"
+            value={playerSearch}
+            onChange={(e) => setPlayerSearch(e.target.value)}
+            placeholder="Player search: UID, naam ya email"
+            className="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none"
+          />
+          {playerSearch && (
+            <button onClick={() => setPlayerSearch('')} className="text-slate-400 mr-1"><X size={16} /></button>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'home' && (
+        <AdminHome
+          withdrawals={withdrawals}
+          deposits={deposits}
+          tournaments={tournaments}
+          playersCount={players.length}
+          playerMap={playerMap}
+          onOpenMoney={(tab) => setActiveTab(tab)}
+          onOpenMatches={(q) => { setMatchQuery(q || ''); setActiveTab('tournaments'); }}
+          onOpenPlayers={() => setActiveTab('players')}
+          onDeclare={handleOpenDeclareModal}
+          onCreate={openNewTournament}
         />
-        {playerSearch && (
-          <button onClick={() => setPlayerSearch('')} className="text-slate-400 hover:text-white mr-2">
-            <X size={16} />
-          </button>
-        )}
-      </div>
-
-      {/* Metrics Row (tap a card to open that section) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          { tab: 'withdrawals', label: 'Pending Withdrawals', value: pendingWithdrawalsCount, color: 'text-[#FFB800]', hot: pendingWithdrawalsCount > 0 },
-          { tab: 'deposits', label: 'Pending Deposits', value: pendingDepositsCount, color: 'text-[#00E676]', hot: pendingDepositsCount > 0 },
-          { tab: 'tournaments', label: 'Active Matches', value: tournaments.filter((t) => ['upcoming', 'live', 'result_pending'].includes(t.status)).length, color: 'text-white', hot: tournaments.some((t) => t.status === 'live' || t.status === 'result_pending') },
-          { tab: 'players', label: 'Players', value: players.length, color: 'text-[#FF4D00]', hot: false },
-        ].map((m) => (
-          <button
-            key={m.tab}
-            type="button"
-            onClick={() => {
-              setActiveTab(m.tab as any);
-              setTimeout(() => document.getElementById('admin-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-            }}
-            className={`bg-[#151A23] border rounded-2xl p-4 text-center active:scale-95 transition-transform ${m.hot ? 'border-[#FF4D00]/60' : 'border-white/5'} ${activeTab === m.tab ? 'ring-1 ring-[#FF4D00]' : ''}`}
-          >
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">{m.label}</span>
-            <span className={`text-2xl font-black mt-1 block ${m.color}`}>{m.value}</span>
-            <span className="text-[10px] text-slate-500 block mt-0.5">Tap to open</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Tabs */}
-      <div id="admin-tabs" className="flex items-center gap-2 border-b border-white/10 pb-2 overflow-x-auto scroll-mt-20">
-        {[
-          { id: 'withdrawals', label: `💸 Withdrawals & Payouts (${pendingWithdrawalsCount})` },
-          { id: 'deposits', label: `💳 UPI Deposits (${pendingDepositsCount})` },
-          { id: 'tournaments', label: `🏆 Tournaments (${tournaments.length})` },
-          { id: 'players', label: `👥 Players & Coins (${filteredPlayers.length})` },
-          { id: 'settings', label: '⚙️ App Settings (UPI/QR)' },
-          { id: 'bans', label: '🚫 UID Blacklist' },
-          { id: 'content', label: '📄 Pages & Footer' },
-          { id: 'notify', label: '🔔 Notifications' },
-          { id: 'stats', label: '📊 Stats' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
-            className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 ${
-              activeTab === tab.id
-                ? 'bg-[#FF4D00] text-black shadow-lg shadow-[#FF4D00]/25'
-                : 'bg-[#151A23] text-slate-400 hover:text-white border border-white/5'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      )}
 
       {/* TAB 1: WITHDRAWALS & PAYOUTS */}
       {activeTab === 'withdrawals' && (
@@ -1070,182 +1065,22 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 3: TOURNAMENTS */}
+      {/* MATCHES */}
       {activeTab === 'tournaments' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4">
-            {[
-              { key: 'upcoming', label: '⏳ Upcoming', hint: 'Players can join until match time', list: tournaments.filter((t) => t.status === 'upcoming') },
-              { key: 'live', label: '🔴 Live', hint: 'Declare the result when the match ends', list: tournaments.filter((t) => t.status === 'live' || t.status === 'result_pending') },
-              { key: 'completed', label: '✅ Completed', hint: 'Result declared and prizes paid', list: tournaments.filter((t) => t.status === 'completed') },
-              { key: 'cancelled', label: '🚫 Not Held', hint: 'Cancelled matches (reason shown to players)', list: tournaments.filter((t) => t.status === 'cancelled') },
-            ].map((sec, _i, all) => (
-              sec.key !== adminStage ? null : (
-              <React.Fragment key={sec.key}>
-                {/* Stage tabs */}
-                <div className="grid grid-cols-4 gap-2">
-                  {all.map((x) => (
-                    <button
-                      key={x.key}
-                      onClick={() => setAdminStage(x.key as any)}
-                      className={`py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all border ${
-                        adminStage === x.key
-                          ? 'bg-[#FF4D00] text-black border-[#FF4D00] shadow-lg shadow-[#FF4D00]/25'
-                          : 'bg-[#151A23] text-slate-400 border-white/5'
-                      }`}
-                    >
-                      <span className="block text-sm leading-none mb-0.5">{x.label.split(' ')[0]}</span>
-                      {x.label.split(' ').slice(1).join(' ')}
-                      <span className="block text-[10px] opacity-80">({x.list.length})</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between pt-3">
-                  <div>
-                    <h3 className="text-sm font-black text-white uppercase tracking-wider">{sec.label} ({sec.list.length})</h3>
-                    <p className="text-[10px] text-slate-500">{sec.hint}</p>
-                  </div>
-                </div>
-                {sec.list.length === 0 && (
-                  <div className="text-center py-4 text-slate-600 text-[11px] bg-[#151A23]/50 border border-white/5 rounded-2xl">Nothing here</div>
-                )}
-                {sec.list.map((t) => (
-              <div key={t.id} className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
-                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 border-b border-white/5 pb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black uppercase text-[#FF4D00] bg-[#FF4D00]/10 px-2 py-0.5 rounded">
-                        {t.map_name} • {t.game_mode}
-                      </span>
-                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${
-                        t.status === 'live' ? 'bg-red-500/20 text-red-400 animate-pulse' : t.status === 'completed' ? 'bg-slate-700 text-slate-400' : t.status === 'cancelled' ? 'bg-red-900/40 text-red-300' : 'bg-emerald-500/20 text-emerald-400'
-                      }`}>
-                        {t.status === 'cancelled' ? 'not held' : t.status}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-black text-white mt-1">{t.title}</h3>
-                    <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-                      <Clock size={12} className="text-[#FFB800]" />
-                      {new Date(t.match_time).toLocaleString()} • Joined: {t.joined_slots || 0}/{t.max_slots} Slots
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      onClick={() => openEditTournament(t)}
-                      className="px-3 py-2 bg-white/5 hover:bg-white/10 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
-                    >
-                      <Edit2 size={13} className="text-[#FF4D00]" /> Edit
-                    </button>
-                    {(t.status === 'upcoming' || t.status === 'live' || t.status === 'result_pending') && (
-                      <button
-                        onClick={() => handleCancelTournament(t)}
-                        className="px-3 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
-                      >
-                        <Ban size={13} /> Not Holding (Cancel)
-                      </button>
-                    )}
-                    <button
-                      onClick={() => handleDeleteTournament(t)}
-                      className="px-3 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
-                    >
-                      <Trash2 size={13} /> Delete
-                    </button>
-                    {(t.status === 'live' || t.status === 'result_pending') && (
-                      <button
-                        onClick={() => handleOpenDeclareModal(t)}
-                        className="px-3.5 py-2 bg-gradient-to-r from-[#FFB800] to-amber-500 hover:brightness-110 text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg flex items-center gap-1.5"
-                      >
-                        <Award size={14} /> Declare Results & Pay
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Stage guide: what the admin should do next */}
-                <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider">
-                  {[
-                    { k: 'upcoming', l: 'Upcoming' },
-                    { k: 'live', l: 'Live' },
-                    { k: 'completed', l: 'Completed' },
-                  ].map((st, i) => {
-                    const cur = t.status === 'result_pending' ? 'live' : t.status;
-                    return (
-                      <React.Fragment key={st.k}>
-                        {i > 0 && <span className="text-slate-600">→</span>}
-                        <span className={`px-2 py-1 rounded-lg ${cur === st.k ? 'bg-[#FF4D00] text-black' : 'bg-white/5 text-slate-500'}`}>{st.l}</span>
-                      </React.Fragment>
-                    );
-                  })}
-                  {t.status === 'cancelled' && <span className="px-2 py-1 rounded-lg bg-red-900/40 text-red-300">Not Held</span>}
-                </div>
-                {t.status === 'upcoming' && (
-                  <p className="text-[11px] text-amber-400">
-                    Step 1: Room ID + Password daalke "Save" dabao (joined players ko dikhne lagega). Step 2: sab join kar lein to "Go Live" dabao. Time + 5 min tak live nahi kiya to match apne aap Not Held ho jayega. Match nahi karwana to "Not Holding (Cancel)" dabao.
-                  </p>
-                )}
-                {(t.status === 'live' || t.status === 'result_pending') && (
-                  <p className="text-[11px] text-amber-400">
-                    Next step: match khatam hone par "Declare Results & Pay" dabao — result dene par match Completed me chala jayega.
-                  </p>
-                )}
-
-                {t.status === 'cancelled' && (
-                  <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 text-xs text-red-300">
-                    <span className="font-black uppercase text-[10px] block text-red-400 mb-0.5">Reason shown to players</span>
-                    {t.cancel_reason || 'No reason recorded.'}
-                  </div>
-                )}
-
-                {(t.status === 'upcoming' || t.status === 'live') && (
-                  <div className="bg-[#0B0E14] p-3.5 rounded-xl border border-white/5 space-y-2">
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                      Room ID & Password (sirf joined players ko dikhega)
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        placeholder="Custom Room ID"
-                        value={roomCreds[t.id]?.roomId ?? roomCredsSaved[t.id]?.room_id ?? ''}
-                        onChange={(e) => setRoomCreds(prev => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), roomId: e.target.value } }))}
-                        className="bg-[#151A23] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Room Password"
-                        value={roomCreds[t.id]?.roomPass ?? roomCredsSaved[t.id]?.room_password ?? ''}
-                        onChange={(e) => setRoomCreds(prev => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), roomPass: e.target.value } }))}
-                        className="bg-[#151A23] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white"
-                      />
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => handleSaveRoom(t.id)}
-                        className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase rounded-xl transition-all flex items-center justify-center gap-1.5"
-                      >
-                        <Check size={14} /> Save (Players ko dikhao)
-                      </button>
-                      {t.status === 'upcoming' && (
-                        <button
-                          onClick={() => handleBroadcastRoom(t.id)}
-                          className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase rounded-xl transition-all shadow-lg shadow-red-600/30 flex items-center justify-center gap-1.5"
-                        >
-                          <Radio size={14} /> Go Live
-                        </button>
-                      )}
-                    </div>
-                    {roomCredsSaved[t.id] && (
-                      <p className="text-[10px] text-emerald-400">✔ Saved: Room ID {roomCredsSaved[t.id].room_id} • Password {roomCredsSaved[t.id].room_password}</p>
-                    )}
-                  </div>
-                )}
-              </div>
-                ))}
-              </React.Fragment>
-              )
-            ))}
-          </div>
-        </div>
+        <AdminMatches
+          tournaments={tournaments}
+          roomCredsSaved={roomCredsSaved}
+          roomCreds={roomCreds}
+          setRoomCreds={setRoomCreds}
+          initialQuery={matchQuery}
+          onCreate={openNewTournament}
+          onEdit={openEditTournament}
+          onRemove={handleDeleteTournament}
+          onCancel={handleCancelTournament}
+          onDeclare={handleOpenDeclareModal}
+          onSaveRoom={handleSaveRoom}
+          onGoLive={handleBroadcastRoom}
+        />
       )}
 
       {/* TAB 4: PLAYERS & COINS */}
@@ -1800,6 +1635,9 @@ export default function AdminPage() {
           </form>
         </div>
       )}
+
+      <AdminNav section={section} onChange={goSection} badges={{ money: pendingWithdrawalsCount + pendingDepositsCount, matches: tournaments.filter((t) => t.status === 'live' || t.status === 'result_pending').length }} />
+
     </div>
   );
 }
