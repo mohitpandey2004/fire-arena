@@ -1,7 +1,8 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Trophy, Copy, Check, ShieldAlert, Clock, AlertTriangle, X } from 'lucide-react';
+import { Trophy, Copy, Check, ShieldAlert, Clock, AlertTriangle, X, Share2 } from 'lucide-react';
+import { shareResultCard } from '@/lib/shareCard';
 import { Coin } from '@/components/Coin';
 
 export default function MyMatchesPage() {
@@ -240,6 +241,15 @@ export default function MyMatchesPage() {
                       <div className="text-[10px] font-black uppercase text-slate-500">Won</div>
                     </div>
                   </div>
+                )}
+
+                {t?.status === 'completed' && reg.status === 'played' && (
+                  <button
+                    onClick={() => shareResultCard({ title: t.title, matchCode: t.match_code, rank: reg.placement_rank, kills: reg.kills || 0, won: Number(reg.winning_cash_earned || 0) })}
+                    className="w-full py-2.5 bg-[#FF4D00]/10 border border-[#FF4D00]/30 text-[#FF4D00] rounded-xl text-xs font-black uppercase flex items-center justify-center gap-1.5"
+                  >
+                    <Share2 size={14} /> Share Result
+                  </button>
                 )}
 
                 {/* Footer Controls */}
