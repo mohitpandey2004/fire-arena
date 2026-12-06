@@ -41,7 +41,7 @@ export function AdminMatches({
   const archive = tournaments.filter((t) => !OPEN.includes(t.status) && hit(t));
   const archiveOpen = showArchive || (!!query && archive.length > 0);
 
-  const Card = ({ t }: { t: any }) => {
+  const renderCard = (t: any) => {
     const isOpen = OPEN.includes(t.status);
     const isLive = t.status === 'live' || t.status === 'result_pending';
     const expanded = openId === t.id;
@@ -149,13 +149,13 @@ export function AdminMatches({
       {live.length > 0 && (
         <section className="space-y-3">
           <h3 className="text-xs font-black text-red-400 uppercase tracking-wider">🔴 Live ({live.length})</h3>
-          {live.map((t) => <Card key={t.id} t={t} />)}
+          {live.map((t) => <React.Fragment key={t.id}>{renderCard(t)}</React.Fragment>)}
         </section>
       )}
 
       <section className="space-y-3">
         <h3 className="text-xs font-black text-white uppercase tracking-wider">⏳ Upcoming ({upcoming.length})</h3>
-        {upcoming.map((t) => <Card key={t.id} t={t} />)}
+        {upcoming.map((t) => <React.Fragment key={t.id}>{renderCard(t)}</React.Fragment>)}
         {empty && (
           <div className="text-center py-6 text-slate-500 text-xs bg-[#151A23]/50 border border-white/5 rounded-2xl">
             {query ? 'Is search se koi active match nahi mila' : 'Koi active match nahi. "New" dabake banao.'}
@@ -171,7 +171,7 @@ export function AdminMatches({
         {archiveOpen && (
           <>
             {archive.length === 0 && <p className="text-center text-[11px] text-slate-600 py-3">Archive khali hai</p>}
-            {archive.slice(0, archiveCount).map((t) => <Card key={t.id} t={t} />)}
+            {archive.slice(0, archiveCount).map((t) => <React.Fragment key={t.id}>{renderCard(t)}</React.Fragment>)}
             {archive.length > archiveCount && (
               <button onClick={() => setArchiveCount((c) => c + 10)} className="w-full py-2.5 bg-white/5 text-slate-300 text-xs font-black uppercase rounded-xl">Load more</button>
             )}
