@@ -940,39 +940,39 @@ export default function AdminPage() {
 
       {/* TAB 5: APP SETTINGS */}
       {activeTab === 'settings' && (
-        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4 max-w-xl">
+        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-4 space-y-4">
           <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
-            <Settings className="text-[#FF4D00]" size={18} /> Global Payment & Announcement Settings
+            <Settings className="text-[#FF4D00]" size={18} /> Payment & Announcement
           </h3>
 
           <div className="space-y-3">
             <div>
-              <label className="text-xs text-slate-300 font-bold block mb-1">Admin UPI ID (Deposit Receiver)</label>
+              <label className="text-[11px] text-slate-400 uppercase font-bold block mb-1.5">Admin UPI ID (Deposit Receiver)</label>
               <input
                 type="text"
                 value={settings.admin_upi}
                 onChange={(e) => setSettings({ ...settings, admin_upi: e.target.value })}
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-3 text-sm text-white"
               />
             </div>
 
             <div>
-              <label className="text-xs text-slate-300 font-bold block mb-1">WhatsApp Community Link</label>
+              <label className="text-[11px] text-slate-400 uppercase font-bold block mb-1.5">WhatsApp Community Link</label>
               <input
                 type="text"
                 value={settings.whatsapp_url}
                 onChange={(e) => setSettings({ ...settings, whatsapp_url: e.target.value })}
                 placeholder="https://chat.whatsapp.com/..."
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-3 text-sm text-white"
               />
             </div>
 
             <div>
-              <label className="text-xs text-slate-300 font-bold block mb-1">Live Announcement Ticker</label>
+              <label className="text-[11px] text-slate-400 uppercase font-bold block mb-1.5">Live Announcement Ticker</label>
               <textarea
                 value={settings.ticker_text}
                 onChange={(e) => setSettings({ ...settings, ticker_text: e.target.value })}
-                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white h-20"
+                className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-3 text-sm text-white h-20"
               />
             </div>
 
@@ -1003,7 +1003,7 @@ export default function AdminPage() {
             <button
               onClick={handleSaveSettings}
               disabled={savingSettings}
-              className="py-3 px-6 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg"
+              className="w-full py-3.5 bg-gradient-to-r from-[#FF4D00] to-[#FF7700] text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg"
             >
               {savingSettings ? 'Saving...' : 'SAVE APP SETTINGS'}
             </button>
@@ -1015,16 +1015,16 @@ export default function AdminPage() {
       {activeTab === 'stats' && <AdminStats />}
 
       {activeTab === 'content' && (
-        <div className="max-w-2xl">
+        <div>
           <AdminContentManager />
         </div>
       )}
 
       {/* TAB 6: BANS */}
       {activeTab === 'bans' && (
-        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4 max-w-xl">
+        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-4 space-y-4">
           <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
-            <ShieldX className="text-red-500" size={18} /> Permanent Free Fire UID Blacklist
+            <ShieldX className="text-red-500" size={18} /> UID Blacklist
           </h3>
           <div className="space-y-3">
             <input
@@ -1032,22 +1032,33 @@ export default function AdminPage() {
               placeholder="Enter Free Fire UID to Ban"
               value={banUid}
               onChange={(e) => setBanUid(e.target.value)}
-              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-3 text-sm text-white"
             />
             <input
               type="text"
               placeholder="Ban Reason (e.g. Aim-Lock hack)"
               value={banReason}
               onChange={(e) => setBanReason(e.target.value)}
-              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+              className="w-full bg-[#0B0E14] border border-white/10 rounded-xl px-3.5 py-3 text-sm text-white"
             />
             <button
               onClick={handleExecuteBan}
-              className="py-2.5 px-5 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase rounded-xl transition-all shadow-lg shadow-red-600/30"
+              className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase rounded-xl transition-all shadow-lg shadow-red-600/30"
             >
               Permanently Blacklist UID
             </button>
           </div>
+          {blacklist.length > 0 && (
+            <div className="pt-3 border-t border-white/5 space-y-2">
+              <p className="text-[11px] text-slate-400 uppercase font-bold">Banned UIDs ({blacklist.length})</p>
+              {blacklist.slice(0, 30).map((b: any) => (
+                <div key={b.id || b.free_fire_uid} className="bg-[#0B0E14] rounded-xl px-3 py-2.5">
+                  <p className="text-xs font-mono font-bold text-white">{b.free_fire_uid}</p>
+                  <p className="text-[10px] text-slate-500">{b.reason}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
