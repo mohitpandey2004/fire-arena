@@ -189,6 +189,7 @@ export default function TournamentDetailPage() {
               )}
             </div>
             <h1 className="text-2xl font-black text-white mt-2">{tournament.title}</h1>
+            {tournament.match_code && <p className="text-[11px] font-black text-slate-400 mt-1">Match ID: <span className="text-[#FF4D00]">{tournament.match_code}</span> <span className="font-normal">(problem aaye to support ko ye ID batao)</span></p>}
             <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
               <Clock size={13} className="text-[#FFB800]" /> Match Time: {new Date(tournament.match_time).toLocaleString()}
             </p>
