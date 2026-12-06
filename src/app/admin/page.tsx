@@ -2,11 +2,11 @@
 import { Coin } from '@/components/Coin';
 import { AdminNotifications } from '@/components/AdminNotifications';
 import { AdminStats } from '@/components/AdminStats';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
 import {
-  ShieldAlert, RefreshCw, Check, X, ShieldX, Plus, Trophy, Award,
+  ShieldAlert, ArrowLeft, RefreshCw, Check, X, ShieldX, Plus, Trophy, Award,
   AlertTriangle, Radio, Users, CheckCircle2, DollarSign, Calendar,
   Search, Copy, ExternalLink, Settings, Edit2, Trash2, ArrowDownCircle, ArrowUpCircle, Clock, Upload, Ban
 } from 'lucide-react';
@@ -15,6 +15,8 @@ import AdminContentManager from '@/components/AdminContentManager';
 import { AdminNav, AdminSection } from '@/components/admin/AdminNav';
 import { AdminHome } from '@/components/admin/AdminHome';
 import { AdminMatches } from '@/components/admin/AdminMatches';
+import { AdminMoney } from '@/components/admin/AdminMoney';
+import { AdminPlayers } from '@/components/admin/AdminPlayers';
 
 export default function AdminPage() {
   const router = useRouter();
@@ -29,6 +31,25 @@ export default function AdminPage() {
     : activeTab === 'withdrawals' || activeTab === 'deposits' ? 'money'
     : activeTab === 'tournaments' ? 'matches'
     : activeTab === 'players' ? 'players' : 'more';
+  const firstTab = useRef(true);
+  useEffect(() => {
+    if (firstTab.current) {
+      firstTab.current = false;
+      window.history.replaceState({ ...(window.history.state || {}), adminTab: activeTab }, '');
+      return;
+    }
+    if (window.history.state?.adminTab !== activeTab) {
+      window.history.pushState({ ...(window.history.state || {}), adminTab: activeTab }, '');
+    }
+  }, [activeTab]);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const t = e.state?.adminTab;
+      if (t) setActiveTab(t);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const goSection = (s: AdminSection) => {
     if (s === 'home') setActiveTab('home');
     else if (s === 'money') setActiveTab(section === 'money' ? activeTab : 'withdrawals');
@@ -801,9 +822,18 @@ export default function AdminPage() {
     <div className="max-w-3xl mx-auto space-y-5 pb-28">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <span className="text-[10px] font-black uppercase text-[#FF4D00]">Fire Arena</span>
-          <h1 className="text-xl font-black text-white uppercase leading-tight">Admin Center</h1>
+        <div className="flex items-center gap-3">
+          {activeTab !== 'home' && (
+            <button onClick={() => setActiveTab('home')} className="p-2.5 bg-[#151A23] border border-white/10 rounded-xl text-white active:scale-95" aria-label="Back to Home">
+              <ArrowLeft size={18} />
+            </button>
+          )}
+          <div>
+            <span className="text-[10px] font-black uppercase text-[#FF4D00]">Fire Arena</span>
+            <h1 className="text-xl font-black text-white uppercase leading-tight">
+              {activeTab === 'home' ? 'Admin Center' : section === 'money' ? 'Money' : section === 'matches' ? 'Matches' : section === 'players' ? 'Players' : 'More'}
+            </h1>
+          </div>
         </div>
         <button onClick={loadAdminData} className="p-2.5 bg-[#151A23] border border-white/10 rounded-xl text-slate-300 active:scale-95" aria-label="Refresh">
           <RefreshCw size={16} />
@@ -871,198 +901,11 @@ export default function AdminPage() {
         />
       )}
 
-      {/* TAB 1: WITHDRAWALS & PAYOUTS */}
       {activeTab === 'withdrawals' && (
-        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
-          <div className="flex justify-between items-center border-b border-white/5 pb-3">
-            <div>
-              <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
-                <DollarSign className="text-[#00E676]" size={18} /> Player Withdrawal Requests & Payouts
-              </h3>
-              <p className="text-xs text-slate-400">
-                1-Click Copy Player UPI, send payment via PhonePe/GPay/Paytm, and click "Mark Paid".
-              </p>
-            </div>
-            <button onClick={loadAdminData} className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-xl text-xs flex items-center gap-1.5">
-              <RefreshCw size={14} /> Refresh
-            </button>
-          </div>
-
-          {withdrawals.length === 0 ? (
-            <div className="text-center py-12 text-slate-500 text-xs">
-              No withdrawal requests submitted yet.
-            </div>
-          ) : (
-            <div className="divide-y divide-white/5">
-              {withdrawals.map((w) => {
-                const player = playerMap[w.user_id];
-                const targetUpi = w.upi_id || player?.upi_id || 'N/A';
-                const isPending = w.status === 'pending';
-
-                return (
-                  <div key={w.id} className="py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-black text-white uppercase">
-                          {player?.in_game_name || 'Player'}
-                        </span>
-                        <span className="text-xs text-[#FF4D00] font-mono font-bold">
-                          UID: {player?.free_fire_uid || 'N/A'}
-                        </span>
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
-                          w.status === 'paid'
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            : w.status === 'rejected'
-                            ? 'bg-red-500/10 text-red-400'
-                            : 'bg-amber-500/10 text-amber-400 border border-amber-500/20 animate-pulse'
-                        }`}>
-                          {w.status === 'pending' ? '⏳ PENDING' : w.status === 'paid' ? '✅ PAID' : '❌ REJECTED'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="text-slate-400 font-bold">Player UPI ID:</span>
-                        <span className="font-mono text-white bg-black/60 px-2.5 py-1 rounded-lg border border-white/15 text-xs font-bold">
-                          {targetUpi}
-                        </span>
-                        {targetUpi !== 'N/A' && (
-                          <button
-                            onClick={() => handleCopy(targetUpi, w.id)}
-                            className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 rounded-lg text-xs font-bold flex items-center gap-1 transition-all"
-                          >
-                            {copiedUpi === w.id ? <Check size={12} /> : <Copy size={12} />}
-                            {copiedUpi === w.id ? 'Copied!' : 'Copy UPI'}
-                          </button>
-                        )}
-                      </div>
-
-                      <p className="text-[11px] text-slate-500 font-mono">
-                        Email: {player?.email || 'N/A'} • Requested: {new Date(w.created_at).toLocaleString()}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-400 uppercase font-bold block">Withdrawal Amount</span>
-                        <span className="text-2xl font-black text-[#FFB800]"><Coin />{w.amount}</span><span className="block text-[10px] text-slate-400 font-normal">Pay {w.amount} Coins via UPI</span>
-                      </div>
-
-                      {isPending && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleWithdrawalAction(w, 'paid')}
-                            className="px-3.5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg flex items-center gap-1"
-                          >
-                            <Check size={14} /> Mark Paid
-                          </button>
-                          <button
-                            onClick={() => handleWithdrawalAction(w, 'rejected')}
-                            className="px-3.5 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 font-bold text-xs uppercase rounded-xl transition-all"
-                          >
-                            Reject & Refund
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <AdminMoney kind="withdrawals" items={withdrawals} playerMap={playerMap} copiedId={copiedUpi} onCopy={handleCopy} onAction={(x, a) => handleWithdrawalAction(x, a as any)} />
       )}
-
-      {/* TAB 2: UPI DEPOSITS */}
       {activeTab === 'deposits' && (
-        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
-          <div className="flex justify-between items-center border-b border-white/5 pb-3">
-            <div>
-              <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
-                <ArrowDownCircle className="text-[#00E676]" size={18} /> Player Add Coins (UPI / UTR Deposits)
-              </h3>
-              <p className="text-xs text-slate-400">
-                Verify the 12-digit UTR in your bank statement, then click "Approve" to credit player deposit cash.
-              </p>
-            </div>
-            <button onClick={loadAdminData} className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-xl text-xs flex items-center gap-1.5">
-              <RefreshCw size={14} /> Refresh
-            </button>
-          </div>
-
-          {deposits.length === 0 ? (
-            <div className="text-center py-12 text-slate-500 text-xs">No deposit requests submitted yet.</div>
-          ) : (
-            <div className="divide-y divide-white/5">
-              {deposits.map((d) => {
-                const player = playerMap[d.user_id];
-                const isPending = d.status === 'pending';
-
-                return (
-                  <div key={d.id} className="py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-black text-white uppercase">{player?.in_game_name || 'Player'}</span>
-                        <span className="text-xs text-[#FF4D00] font-mono font-bold">UID: {player?.free_fire_uid || 'N/A'}</span>
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
-                          d.status === 'approved' ? 'bg-emerald-500/10 text-emerald-400' : d.status === 'rejected' ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-400 animate-pulse'
-                        }`}>
-                          {d.status}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="text-slate-400 font-bold">12-Digit UTR:</span>
-                        <span className="font-mono text-white bg-black/60 px-2.5 py-1 rounded-lg border border-white/15 text-xs font-bold">
-                          {d.utr_number}
-                        </span>
-                        <button
-                          onClick={() => handleCopy(d.utr_number, d.id)}
-                          className="px-2 py-0.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded text-xs"
-                        >
-                          {copiedUpi === d.id ? 'Copied!' : 'Copy UTR'}
-                        </button>
-                      </div>
-
-                      {d.screenshot_url && (
-                        <a href={d.screenshot_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-[#FF4D00] hover:underline flex items-center gap-1">
-                          <ExternalLink size={12} /> View Payment Screenshot
-                        </a>
-                      )}
-
-                      <p className="text-[11px] text-slate-500 font-mono">
-                        Date: {new Date(d.created_at).toLocaleString()}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-400 uppercase font-bold block">Deposit Amount</span>
-                        <span className="text-2xl font-black text-[#00E676]"><Coin />{d.amount}</span><span className="block text-[10px] text-slate-400 font-normal">Received {d.amount} Coins via UPI</span>
-                      </div>
-
-                      {isPending && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleDepositAction(d, 'approved')}
-                            className="px-3.5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-black font-black text-xs uppercase rounded-xl transition-all shadow-lg flex items-center gap-1"
-                          >
-                            <Check size={14} /> Approve & Credit
-                          </button>
-                          <button
-                            onClick={() => handleDepositAction(d, 'rejected')}
-                            className="px-3.5 py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 font-bold text-xs uppercase rounded-xl transition-all"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <AdminMoney kind="deposits" items={deposits} playerMap={playerMap} copiedId={copiedUpi} onCopy={handleCopy} onAction={(x, a) => handleDepositAction(x, a as any)} />
       )}
 
       {/* MATCHES */}
@@ -1083,66 +926,16 @@ export default function AdminPage() {
         />
       )}
 
-      {/* TAB 4: PLAYERS & COINS */}
       {activeTab === 'players' && (
-        <div className="bg-[#151A23] border border-white/10 rounded-2xl p-5 space-y-4">
-          <div className="flex justify-between items-center border-b border-white/5 pb-3">
-            <h3 className="text-base font-black text-white uppercase flex items-center gap-2">
-              <Users className="text-[#FF4D00]" size={18} /> Player Accounts & Balances
-            </h3>
-            <span className="text-xs text-slate-400 font-bold">Showing {filteredPlayers.length} Players</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {filteredPlayers.map((p) => {
-              const wall = walletMap[p.id];
-              return (
-                <div key={p.id} className="bg-[#0B0E14] p-4 rounded-xl border border-white/5 space-y-2">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-black text-white uppercase">{p.in_game_name || 'Player'}</span>
-                        {p.role === 'admin' && (
-                          <span className="text-[9px] font-black uppercase text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded">
-                            Admin
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-mono">UID: {p.free_fire_uid || 'Not Set'}</p>
-                      <p className="text-[10px] text-slate-500 font-mono">{p.email}</p>
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        setSelectedPlayer(p);
-                        setCoinAdjustment({ amount: '', type: 'deposit', reason: '' });
-                        setShowCoinModal(true);
-                      }}
-                      className="px-2.5 py-1.5 bg-white/5 hover:bg-white/10 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-all"
-                    >
-                      <Edit2 size={12} className="text-[#FF4D00]" /> Edit Coins
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 bg-[#151A23] p-2 rounded-lg text-center text-xs">
-                    <div>
-                      <span className="text-[9px] text-slate-500 uppercase block font-bold">Deposit</span>
-                      <span className="font-mono font-bold text-white"><Coin />{wall?.deposit_balance || 0}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] text-slate-500 uppercase block font-bold">Winning</span>
-                      <span className="font-mono font-bold text-[#FFB800]"><Coin />{wall?.winning_balance || 0}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] text-slate-500 uppercase block font-bold">Bonus</span>
-                      <span className="font-mono font-bold text-[#00E676]"><Coin />{wall?.bonus_balance || 0}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <AdminPlayers
+          players={filteredPlayers}
+          walletMap={walletMap}
+          onEditCoins={(p) => {
+            setSelectedPlayer(p);
+            setCoinAdjustment({ amount: '', type: 'deposit', reason: '' });
+            setShowCoinModal(true);
+          }}
+        />
       )}
 
       {/* TAB 5: APP SETTINGS */}
