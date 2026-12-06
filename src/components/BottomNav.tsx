@@ -7,6 +7,8 @@ import { Home, Swords, Trophy, Wallet, User, Headphones } from 'lucide-react';
 export function BottomNav() {
   const pathname = usePathname();
 
+  if (pathname && pathname.startsWith('/admin')) return null;
+
   const links = [
     { href: '/', label: 'Home', icon: Home },
     { href: '/challenges', label: 'Scrims', icon: Swords },
