@@ -1,12 +1,12 @@
 // Draws a result card on a canvas and shares it (or downloads it as a fallback)
-export async function shareResultCard(d: {
+export async function makeResultCard(d: {
   title: string; matchCode?: string; rank?: number | null; kills: number; won: number;
-}) {
+}): Promise<Blob | null> {
   const W = 1080, H = 1350;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const x = c.getContext('2d');
-  if (!x) return;
+  if (!x) return null;
 
   const bg = x.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#1A0F05'); bg.addColorStop(1, '#0B0E14');
@@ -44,7 +44,9 @@ export async function shareResultCard(d: {
   boxes.forEach((b, i) => {
     const bx = 70 + i * 330, by = 700, bw = 300, bh = 300;
     x.fillStyle = 'rgba(255,255,255,0.06)';
-    x.beginPath(); (x as any).roundRect(bx, by, bw, bh, 36); x.fill();
+    x.beginPath();
+    if ((x as any).roundRect) (x as any).roundRect(bx, by, bw, bh, 36); else x.rect(bx, by, bw, bh);
+    x.fill();
     x.fillStyle = b.c; x.font = '900 110px sans-serif'; x.fillText(b.v, bx + bw / 2, by + 170);
     x.fillStyle = '#94A3B8'; x.font = '700 34px sans-serif'; x.fillText(b.l, bx + bw / 2, by + 245);
   });
@@ -54,17 +56,15 @@ export async function shareResultCard(d: {
   x.fillStyle = '#94A3B8'; x.font = '600 38px sans-serif';
   x.fillText(window.location.host, W / 2, 1210);
 
-  const blob: Blob | null = await new Promise((r) => c.toBlob((b) => r(b), 'image/png'));
-  if (!blob) return;
+  return await new Promise((r) => c.toBlob((b) => r(b), 'image/png'));
+}
+
+export async function shareBlob(blob: Blob, text: string) {
   const file = new File([blob], 'fire-arena-result.png', { type: 'image/png' });
   const nav: any = navigator;
-  try {
-    if (nav.canShare && nav.canShare({ files: [file] })) {
-      await nav.share({ files: [file], text: `Fire Arena par maine ${d.won > 0 ? `${d.won} coins jeete!` : 'match khela!'} ${window.location.origin}` });
-      return;
-    }
-  } catch { return; }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'fire-arena-result.png';
-  document.body.appendChild(a); a.click(); a.remove();
+  if (nav.canShare && nav.canShare({ files: [file] })) {
+    await nav.share({ files: [file], text });
+    return true;
+  }
+  return false;
 }
