@@ -18,6 +18,7 @@ import { AdminMatches } from '@/components/admin/AdminMatches';
 import { AdminMoney } from '@/components/admin/AdminMoney';
 import { AdminPlayers } from '@/components/admin/AdminPlayers';
 import { AdminReports } from '@/components/admin/AdminReports';
+import { AdminEarnings } from '@/components/admin/AdminEarnings';
 
 export default function AdminPage() {
   const router = useRouter();
@@ -25,7 +26,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [notAdmin, setNotAdmin] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'home' | 'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify' | 'stats' | 'reports'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'withdrawals' | 'deposits' | 'tournaments' | 'players' | 'settings' | 'bans' | 'content' | 'notify' | 'stats' | 'reports' | 'earnings'>('home');
   const [matchQuery, setMatchQuery] = useState('');
   const section: AdminSection =
     activeTab === 'home' ? 'home'
@@ -859,6 +860,7 @@ export default function AdminPage() {
         <div className="flex gap-2 overflow-x-auto pb-1">
           {[
             { id: 'settings', label: 'Settings' },
+            { id: 'earnings', label: 'Earnings' },
             { id: 'reports', label: 'Reports' },
             { id: 'notify', label: 'Notifications' },
             { id: 'stats', label: 'Stats' },
@@ -1013,6 +1015,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {activeTab === 'earnings' && <AdminEarnings />}
       {activeTab === 'reports' && <AdminReports />}
       {activeTab === 'notify' && <AdminNotifications />}
       {activeTab === 'stats' && <AdminStats />}
