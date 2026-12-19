@@ -73,6 +73,15 @@ export function Header() {
       {/* Right Controls (Mobile & Desktop) */}
       <div className="flex items-center gap-1.5 sm:gap-3">
         <AppButton />
+        <a
+  href="https://arena-games-ten.vercel.app"
+  target="_blank"
+  rel="noopener noreferrer"
+  aria-label="Games"
+  className="px-2 sm:px-2.5 py-1.5 rounded-full bg-[#FF4D00]/15 border border-[#FF4D00]/60 text-[#FF4D00] text-xs font-black flex items-center gap-1 hover:bg-[#FF4D00]/25 transition-colors"
+>
+  🎮 <span className="hidden sm:inline">Games</span>
+</a>
         {user ? (
           <>
             {/* Direct Admin Button (Visible on Mobile & Desktop for Admin) */}
